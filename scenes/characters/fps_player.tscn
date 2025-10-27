@@ -1,6 +1,23 @@
-[gd_scene load_steps=5 format=3 uid="uid://bpx8r4j6nan2q"]
+[gd_scene load_steps=6 format=3 uid="uid://bpx8r4j6nan2q"]
 
 [ext_resource type="Script" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:velocity")
+properties/2/spawn = false
+properties/2/replication_mode = 1
+properties/3/path = NodePath(".:health")
+properties/3/spawn = false
+properties/3/replication_mode = 1
+properties/4/path = NodePath("Head:rotation")
+properties/4/spawn = true
+properties/4/replication_mode = 1
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.5
@@ -30,3 +47,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true
+
+[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
+replication_interval = 0.033
+delta_interval = 0.1
+replication_config = SubResource("SceneReplicationConfig_player")

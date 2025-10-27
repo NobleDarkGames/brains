@@ -132,9 +132,10 @@ func shoot():
 	if result:
 		var hit_object = result.collider
 
-		# Damage zombies
-		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage"):
-			hit_object.take_damage(25.0)
+		# Damage zombies via RPC
+		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage_rpc"):
+			var my_id = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+			hit_object.rpc("take_damage_rpc", 25.0, my_id)
 			# Visual feedback could go here
 
 
@@ -148,6 +149,14 @@ func take_damage(amount: float):
 
 	if health <= 0 and not is_dead:
 		die()
+
+
+## Take damage (networked RPC)
+@rpc("any_peer", "call_local", "reliable")
+func take_damage_rpc(amount: float, from_peer: int):
+	# Authority validates and applies damage
+	if is_multiplayer_authority():
+		take_damage(amount)
 
 
 func die():

@@ -51,6 +51,10 @@ training_phase = 3
 continuous_training = true
 spawn_on_ready = true
 
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ZombieSpawner"]
+_spawnable_scenes = PackedStringArray("res://scenes/characters/zombie.tscn")
+spawn_path = NodePath("..")
+
 [node name="Sync" type="Node" parent="."]
 script = ExtResource("3_sync")
 control_mode = 1

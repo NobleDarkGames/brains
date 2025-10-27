@@ -7,7 +7,12 @@
       "Bash(godot:*)",
       "WebFetch(domain:docs.godotengine.org)",
       "Bash(timeout 10 godot:*)",
-      "Bash(timeout 15 godot:*)"
+      "Bash(timeout 15 godot:*)",
+      "Bash(timeout 20 godot:*)",
+      "Bash(timeout 5 godot:*)",
+      "Bash(timeout 3 godot:*)",
+      "Bash(timeout 2 godot:*)",
+      "Bash(tree:*)"
     ],
     "deny": [],
     "ask": []

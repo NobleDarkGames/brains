@@ -36,6 +36,10 @@ func spawn_all_zombies():
 
 ## Spawn a single zombie
 func spawn_zombie(index: int = -1) -> Node3D:
+	# Only server/host spawns zombies (MultiplayerSpawner replicates to clients)
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		return null
+
 	if zombie_scene == null:
 		push_error("ZombieSpawner: zombie_scene not set!")
 		return null
@@ -46,6 +50,9 @@ func spawn_zombie(index: int = -1) -> Node3D:
 	# Instance zombie
 	var zombie = zombie_scene.instantiate()
 	zombie.global_position = spawn_pos
+
+	# Server owns all zombies
+	zombie.set_multiplayer_authority(1)
 
 	# Configure zombie
 	if zombie.has_method("set_continuous_training"):

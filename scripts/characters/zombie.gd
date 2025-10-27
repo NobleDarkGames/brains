@@ -90,17 +90,29 @@ func _check_fallen():
 
 ## Handle damage to player
 func _hit_player(player):
-	if player.has_method("take_damage"):
+	if player.has_method("take_damage_rpc"):
+		var my_id = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+		player.rpc("take_damage_rpc", damage, my_id)
+	elif player.has_method("take_damage"):
+		# Fallback for single-player
 		player.take_damage(damage)
 
 
-## Take damage
+## Take damage (local)
 func take_damage(amount: float):
 	health -= amount
 	health = max(0, health)
 
 	if health <= 0:
 		die()
+
+
+## Take damage (networked RPC)
+@rpc("any_peer", "call_local", "reliable")
+func take_damage_rpc(amount: float, from_peer: int):
+	# Server/authority validates and applies damage
+	if multiplayer.is_server() or not multiplayer.has_multiplayer_peer():
+		take_damage(amount)
 
 
 ## Die
