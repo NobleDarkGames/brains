@@ -29,6 +29,13 @@ var can_move := true
 # Camera
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var head: Node3D = $Head
+@onready var weapon: Node3D = $Head/Camera3D/Weapon
+
+# Weapon bob
+var bob_time := 0.0
+var bob_frequency := 2.0
+var bob_amplitude := 0.05
+var weapon_base_position := Vector3.ZERO
 
 # Spawn point
 var spawn_position := Vector3.ZERO
@@ -44,6 +51,10 @@ func _ready():
 	# Store spawn point
 	spawn_position = global_position
 	spawn_rotation = rotation
+
+	# Store weapon base position
+	if weapon:
+		weapon_base_position = weapon.position
 
 	# Capture mouse for FPS controls
 	if is_multiplayer_authority():
@@ -89,6 +100,9 @@ func _physics_process(delta):
 		velocity.z = move_toward(velocity.z, 0, current_speed)
 
 	move_and_slide()
+
+	# Weapon bobbing
+	_update_weapon_bob(delta)
 
 	# Shooting
 	if Input.is_action_pressed("shoot"):
@@ -200,3 +214,26 @@ func is_player_dead() -> bool:
 func set_spawn_point(pos: Vector3, rot: Vector3 = Vector3.ZERO):
 	spawn_position = pos
 	spawn_rotation = rot
+
+
+func _update_weapon_bob(delta: float):
+	if not weapon or not is_multiplayer_authority():
+		return
+
+	# Only bob when moving on ground
+	var velocity_2d = Vector2(velocity.x, velocity.z)
+	if velocity_2d.length() > 0.5 and is_on_floor():
+		bob_time += delta * velocity_2d.length() / move_speed
+
+		# Calculate bob offset
+		var bob_offset = Vector3(
+			cos(bob_time * bob_frequency) * bob_amplitude * 0.5,
+			sin(bob_time * bob_frequency * 2.0) * bob_amplitude,
+			0.0
+		)
+
+		weapon.position = weapon_base_position + bob_offset
+	else:
+		# Smoothly return to base position
+		weapon.position = weapon.position.lerp(weapon_base_position, delta * 10.0)
+		bob_time = 0.0
