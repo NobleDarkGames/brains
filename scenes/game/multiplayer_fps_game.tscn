@@ -1,0 +1,63 @@
+[gd_scene load_steps=8 format=3 uid="uid://d9h2k5m8p3t7r"]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/zombie.tscn" id="1_zombie"]
+[ext_resource type="PackedScene" path="res://scenes/characters/fps_player.tscn" id="2_fps_player"]
+[ext_resource type="Script" path="res://scripts/debug_sync.gd" id="3_sync"]
+[ext_resource type="Script" path="res://scripts/environment/zombie_spawner.gd" id="4_spawner"]
+[ext_resource type="Script" path="res://scripts/multiplayer/game_manager.gd" id="5_game_manager"]
+[ext_resource type="Script" path="res://scripts/environment/agent_monitor.gd" id="6_monitor"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(100, 1, 100)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.4, 0.4, 0.4, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(100, 1, 100)
+
+[node name="MultiplayerFPSGame" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 20, 0)
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="GameManager" type="Node" parent="."]
+script = ExtResource("5_game_manager")
+player_scene = ExtResource("2_fps_player")
+default_port = 7777
+max_players = 16
+
+[node name="ZombieSpawner" type="Node3D" parent="."]
+script = ExtResource("4_spawner")
+zombie_scene = ExtResource("1_zombie")
+num_zombies = 20
+spawn_radius = 30.0
+spawn_height = 0.5
+training_phase = 3
+continuous_training = true
+spawn_on_ready = true
+
+[node name="Sync" type="Node" parent="."]
+script = ExtResource("3_sync")
+control_mode = 1
+action_repeat = 8
+speed_up = 1.0
+
+[node name="AgentMonitor" type="Node" parent="."]
+script = ExtResource("6_monitor")
+enable_logging = true
+log_interval = 10.0
