@@ -1,0 +1,164 @@
+extends CharacterBody3D
+## Zombie character controlled by RL agent
+## Handles physics, health, attacks, and visual representation
+
+class_name Zombie
+
+signal attack_hit
+signal fell_down
+signal died
+
+# Stats
+@export var max_health := 100.0
+@export var damage := 20.0
+@export var attack_radius := 2.0
+
+# Physics
+@export var gravity := 9.8
+@export var fall_threshold := 0.3  # Dot product threshold to detect falling
+
+# Training mode
+@export var continuous_training := true  # If true, respawn on death instead of destroying
+
+# Visual
+@export var mesh_color := Color.GREEN
+
+# State
+var health := max_health
+var is_attacking_flag := false
+var upright := true
+var spawn_position := Vector3.ZERO
+var spawn_rotation := Vector3.ZERO
+
+# Components
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D
+@onready var mesh_instance: MeshInstance3D = $MeshInstance3D
+@onready var attack_area: Area3D = $AttackArea
+@onready var ai_controller: ZombieAIController = $AIController
+
+
+func _ready():
+	add_to_group("zombies")
+	spawn_position = global_position
+	spawn_rotation = rotation
+
+	# Setup attack area
+	if attack_area:
+		attack_area.body_entered.connect(_on_attack_area_body_entered)
+
+
+func _physics_process(delta):
+	# Apply gravity
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+
+	# Move and slide
+	move_and_slide()
+
+	# Check if fallen
+	_check_fallen()
+
+
+## Perform attack
+func attack():
+	is_attacking_flag = true
+
+	# Check for players in attack range
+	if attack_area:
+		var bodies = attack_area.get_overlapping_bodies()
+		for body in bodies:
+			if body.is_in_group("players"):
+				_hit_player(body)
+				attack_hit.emit()
+				break
+
+	# Reset attack flag after a short delay
+	await get_tree().create_timer(0.2).timeout
+	is_attacking_flag = false
+
+
+## Check if zombie has fallen over
+func _check_fallen():
+	var up_dot = global_transform.basis.y.dot(Vector3.UP)
+
+	if up_dot < fall_threshold and upright:
+		upright = false
+		fell_down.emit()
+	elif up_dot >= fall_threshold:
+		upright = true
+
+
+## Handle damage to player
+func _hit_player(player):
+	if player.has_method("take_damage"):
+		player.take_damage(damage)
+
+
+## Take damage
+func take_damage(amount: float):
+	health -= amount
+	health = max(0, health)
+
+	if health <= 0:
+		die()
+
+
+## Die
+func die():
+	died.emit()
+
+	if continuous_training:
+		# Don't destroy - let AI controller handle respawn via reset()
+		# The zombie will be reset when the episode ends
+		pass
+	else:
+		# Destroy zombie (for non-training gameplay)
+		queue_free()
+
+
+## Get health
+func get_health() -> float:
+	return health
+
+
+## Check if attacking
+func is_attacking() -> bool:
+	return is_attacking_flag
+
+
+## Check if dead
+func is_dead() -> bool:
+	return health <= 0
+
+
+## Reset zombie to spawn
+func reset():
+	global_position = spawn_position
+	rotation = spawn_rotation
+	velocity = Vector3.ZERO
+	health = max_health
+	is_attacking_flag = false
+	upright = true
+
+
+## Reset with random spawn position (for training variety)
+func reset_random(spawn_area_radius: float = 10.0):
+	# Random position within radius of original spawn
+	var random_offset = Vector3(
+		randf_range(-spawn_area_radius, spawn_area_radius),
+		0,
+		randf_range(-spawn_area_radius, spawn_area_radius)
+	)
+
+	global_position = spawn_position + random_offset
+	rotation = Vector3(0, randf() * TAU, 0)  # Random Y rotation
+	velocity = Vector3.ZERO
+	health = max_health
+	is_attacking_flag = false
+	upright = true
+
+
+## Called when something enters attack area
+func _on_attack_area_body_entered(body):
+	# This is for collision detection, actual attack logic in attack()
+	pass

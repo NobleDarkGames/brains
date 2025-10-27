@@ -1,0 +1,439 @@
+extends AIController3D
+## Zombie AI Controller for RL-driven hunting and attacking
+## Optimized for multiplayer FPS gameplay with curriculum learning
+
+class_name ZombieAIController
+
+# Training phase (affects observations and rewards)
+@export var training_phase := 1  # 1=locomotion, 2=navigation, 3=pursuit, 4=combat, 5=pack
+
+# Observation settings
+@export var observation_radius := 50.0  # How far zombie can "see" players
+@export var raycast_distance := 10.0   # Obstacle detection range
+@export var num_raycasts := 8          # Number of raycasts for obstacle detection
+@export var max_players_observed := 4  # Max number of players to track
+
+# Action settings
+@export var max_speed := 5.0           # Maximum movement speed
+@export var rotation_speed := 3.0      # Turning speed
+@export var attack_range := 2.0        # Distance to attack
+@export var attack_cooldown_time := 1.0  # Seconds between attacks
+@export var lunge_force := 10.0        # Force of lunge/jump attack
+
+# Reward tuning
+@export var reward_move_toward_player := 0.5    # Reward per meter closer to player
+@export var reward_attack_hit := 10.0           # Reward for successful attack
+@export var reward_maintain_balance := 0.1      # Reward for staying upright per step
+@export var penalty_fall := -5.0                # Penalty for falling
+@export var penalty_stuck := -0.2               # Penalty for not moving
+@export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
+
+# Episode management (for real-time training)
+@export var episode_max_duration := 60.0  # Max seconds per episode (prevents long rollouts)
+@export var respawn_on_death := true      # Respawn zombie after death to continue training
+
+# Internal state
+var zombie_body: CharacterBody3D
+var attack_cooldown := 0.0
+var last_position := Vector3.ZERO
+var distance_to_nearest_player := 999.0
+var last_distance_to_player := 999.0
+var fell_down := false
+var hit_player_this_step := false
+var episode_time := 0.0  # Track episode duration
+
+# Cached references
+var players := []
+var other_zombies := []
+
+
+func _ready():
+	super._ready()
+	zombie_body = get_parent() as CharacterBody3D
+	last_position = zombie_body.global_position
+
+	# Connect to zombie's attack system
+	if zombie_body.has_signal("attack_hit"):
+		zombie_body.attack_hit.connect(_on_attack_hit)
+	if zombie_body.has_signal("fell_down"):
+		zombie_body.fell_down.connect(_on_fell_down)
+
+
+func _physics_process(delta):
+	super._physics_process(delta)
+
+	# Track episode time
+	episode_time += delta
+
+	# Check if we need to reset
+	if needs_reset:
+		reset()
+
+	# Update done status
+	done = _check_if_done()
+
+	# Update attack cooldown
+	if attack_cooldown > 0:
+		attack_cooldown -= delta
+
+	# Update cached references
+	_update_player_references()
+	_update_zombie_references()
+
+	# Update distance tracking for rewards
+	if players.size() > 0:
+		last_distance_to_player = distance_to_nearest_player
+		distance_to_nearest_player = zombie_body.global_position.distance_to(players[0].global_position)
+
+
+## Returns observation space size
+func get_obs_space() -> Dictionary:
+	var obs_size := 0
+
+	# Self state (13 values)
+	obs_size += 13  # pos(3) + vel(3) + rotation(4) + health(1) + attack_cd(1) + balance(1)
+
+	# Player observations (7 values per player)
+	obs_size += max_players_observed * 7  # rel_pos(3) + distance(1) + direction(3)
+
+	# Raycast observations
+	obs_size += num_raycasts  # Distance per raycast
+
+	# Pack coordination (if phase 5)
+	if training_phase >= 5:
+		obs_size += 6  # Nearest zombie: rel_pos(3) + distance(1) + is_attacking(1) + health(1)
+
+	return {
+		"obs": {
+			"size": [obs_size],  # Must be an array, not an int
+			"space": "box"
+		}
+	}
+
+
+## Collects observations for the RL agent
+func get_obs() -> Dictionary:
+	var obs := []
+
+	# === SELF STATE (13 values) ===
+	var pos = zombie_body.global_position
+	var vel = zombie_body.velocity
+	var rot = zombie_body.quaternion
+
+	obs.append_array([
+		pos.x / 100.0,  # Normalize position
+		pos.y / 100.0,
+		pos.z / 100.0,
+		vel.x / max_speed,  # Normalize velocity
+		vel.y / max_speed,
+		vel.z / max_speed,
+		rot.x, rot.y, rot.z, rot.w,  # Rotation quaternion
+		_get_health_normalized(),
+		attack_cooldown / attack_cooldown_time,  # Normalized cooldown
+		_get_balance_factor()  # 1.0 = upright, 0.0 = fallen
+	])
+
+	# === PLAYER OBSERVATIONS (7 values per player) ===
+	for i in range(max_players_observed):
+		if i < players.size():
+			var player = players[i]
+			var rel_pos = player.global_position - pos
+			var distance = rel_pos.length()
+			var direction = rel_pos.normalized()
+
+			obs.append_array([
+				rel_pos.x / observation_radius,
+				rel_pos.y / observation_radius,
+				rel_pos.z / observation_radius,
+				clamp(distance / observation_radius, 0.0, 1.0),
+				direction.x,
+				direction.y,
+				direction.z
+			])
+		else:
+			# No player in this slot - use zeros
+			obs.append_array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+
+	# === OBSTACLE RAYCASTS (num_raycasts values) ===
+	obs.append_array(_get_raycast_observations())
+
+	# === PACK COORDINATION (6 values, phase 5 only) ===
+	if training_phase >= 5:
+		obs.append_array(_get_nearest_zombie_obs())
+
+	return {"obs": obs}
+
+
+## Defines the action space for the RL agent
+func get_action_space() -> Dictionary:
+	return {
+		"movement_x": {
+			"size": 1,
+			"action_type": "continuous"
+		},
+		"movement_z": {
+			"size": 1,
+			"action_type": "continuous"
+		},
+		"rotation": {
+			"size": 1,
+			"action_type": "continuous"
+		},
+		"jump": {
+			"size": 1,
+			"action_type": "continuous"  # 0-1, threshold at 0.5
+		},
+		"attack": {
+			"size": 1,
+			"action_type": "continuous"  # 0-1, threshold at 0.5
+		}
+	}
+
+
+## Applies the RL agent's actions to the zombie
+func set_action(action) -> void:
+	if zombie_body == null:
+		return
+
+	# Extract actions (actions come as arrays with size 1)
+	var move_x = clamp(action["movement_x"][0], -1.0, 1.0)
+	var move_z = clamp(action["movement_z"][0], -1.0, 1.0)
+	var rotation = clamp(action["rotation"][0], -1.0, 1.0)
+	var jump_action = action["jump"][0]
+	var attack_action = action["attack"][0]
+
+	# === MOVEMENT ===
+	var move_dir = Vector3(move_x, 0, move_z).normalized()
+	var target_velocity = move_dir * max_speed
+
+	# Apply movement to zombie (assuming CharacterBody3D)
+	zombie_body.velocity.x = target_velocity.x
+	zombie_body.velocity.z = target_velocity.z
+
+	# === ROTATION ===
+	zombie_body.rotate_y(rotation * rotation_speed * get_physics_process_delta_time())
+
+	# === JUMP/LUNGE ===
+	if jump_action > 0.5 and zombie_body.is_on_floor():
+		zombie_body.velocity.y = lunge_force
+
+	# === ATTACK ===
+	if attack_action > 0.5 and attack_cooldown <= 0.0:
+		_perform_attack()
+		attack_cooldown = attack_cooldown_time
+
+
+## Calculates rewards for the RL agent
+func get_reward() -> float:
+	var reward := 0.0
+
+	# === PHASE 1: BASIC LOCOMOTION ===
+	if training_phase >= 1:
+		# Reward for maintaining balance
+		var balance = _get_balance_factor()
+		reward += reward_maintain_balance * balance
+
+		# Penalty for falling
+		if fell_down:
+			reward += penalty_fall
+			fell_down = false  # Reset flag
+
+		# Reward for forward movement
+		var moved_distance = zombie_body.global_position.distance_to(last_position)
+		if moved_distance < 0.01:  # Stuck
+			reward += penalty_stuck
+
+	# === PHASE 2: NAVIGATION ===
+	if training_phase >= 2:
+		# Reward for avoiding obstacles (implicit in raycasts)
+		pass
+
+	# === PHASE 3: PLAYER PURSUIT ===
+	if training_phase >= 3:
+		# Reward for getting closer to nearest player
+		if players.size() > 0:
+			var distance_delta = last_distance_to_player - distance_to_nearest_player
+			reward += distance_delta * reward_move_toward_player
+
+	# === PHASE 4: COMBAT ===
+	if training_phase >= 4:
+		# Reward for successful attacks
+		if hit_player_this_step:
+			reward += reward_attack_hit
+			hit_player_this_step = false
+
+	# === PHASE 5: PACK TACTICS ===
+	if training_phase >= 5:
+		# Reward for coordinated attacks (multiple zombies near same player)
+		if _check_pack_coordination():
+			reward += reward_pack_coordination
+
+	return reward
+
+
+## Gets normalized health (0.0 to 1.0)
+func _get_health_normalized() -> float:
+	if zombie_body.has_method("get_health"):
+		return clamp(zombie_body.get_health() / 100.0, 0.0, 1.0)
+	return 1.0
+
+
+## Gets balance factor (1.0 = upright, 0.0 = fallen)
+func _get_balance_factor() -> float:
+	var up_vector = zombie_body.global_transform.basis.y
+	var dot = up_vector.dot(Vector3.UP)
+	return clamp(dot, 0.0, 1.0)
+
+
+## Performs raycast observations for obstacle detection
+func _get_raycast_observations() -> Array:
+	var results := []
+	var space_state = zombie_body.get_world_3d().direct_space_state
+
+	for i in range(num_raycasts):
+		var angle = (i / float(num_raycasts)) * TAU
+		var direction = Vector3(cos(angle), 0, sin(angle))
+		direction = zombie_body.global_transform.basis * direction
+
+		var query = PhysicsRayQueryParameters3D.create(
+			zombie_body.global_position + Vector3.UP,
+			zombie_body.global_position + Vector3.UP + direction * raycast_distance
+		)
+		query.exclude = [zombie_body]
+
+		var result = space_state.intersect_ray(query)
+		if result:
+			var distance = zombie_body.global_position.distance_to(result.position)
+			results.append(distance / raycast_distance)
+		else:
+			results.append(1.0)  # No obstacle
+
+	return results
+
+
+## Gets observations of nearest zombie for pack coordination
+func _get_nearest_zombie_obs() -> Array:
+	if other_zombies.size() == 0:
+		return [0.0, 0.0, 0.0, 1.0, 0.0, 1.0]  # No other zombies
+
+	var nearest = other_zombies[0]
+	var rel_pos = nearest.global_position - zombie_body.global_position
+	var distance = rel_pos.length()
+
+	return [
+		rel_pos.x / observation_radius,
+		rel_pos.y / observation_radius,
+		rel_pos.z / observation_radius,
+		clamp(distance / observation_radius, 0.0, 1.0),
+		1.0 if nearest.is_attacking() else 0.0,
+		nearest.get_health() / 100.0 if nearest.has_method("get_health") else 1.0
+	]
+
+
+## Updates cached player references
+func _update_player_references():
+	players.clear()
+	var all_players = get_tree().get_nodes_in_group("players")
+
+	# Sort by distance
+	all_players.sort_custom(func(a, b):
+		return zombie_body.global_position.distance_to(a.global_position) < \
+			   zombie_body.global_position.distance_to(b.global_position)
+	)
+
+	# Take nearest N players
+	for i in range(min(max_players_observed, all_players.size())):
+		if all_players[i].global_position.distance_to(zombie_body.global_position) <= observation_radius:
+			players.append(all_players[i])
+
+
+## Updates cached zombie references
+func _update_zombie_references():
+	if training_phase < 5:
+		return
+
+	other_zombies.clear()
+	var all_zombies = get_tree().get_nodes_in_group("zombies")
+
+	for z in all_zombies:
+		if z != zombie_body and z.global_position.distance_to(zombie_body.global_position) <= observation_radius:
+			other_zombies.append(z)
+
+	# Sort by distance
+	other_zombies.sort_custom(func(a, b):
+		return zombie_body.global_position.distance_to(a.global_position) < \
+			   zombie_body.global_position.distance_to(b.global_position)
+	)
+
+
+## Checks if zombie is coordinating with pack
+func _check_pack_coordination() -> bool:
+	if players.size() == 0 or other_zombies.size() == 0:
+		return false
+
+	var nearest_player = players[0]
+	var my_distance = zombie_body.global_position.distance_to(nearest_player.global_position)
+
+	# Check if another zombie is also close to the same player
+	for other in other_zombies:
+		var other_distance = other.global_position.distance_to(nearest_player.global_position)
+		if other_distance < attack_range * 2.0 and my_distance < attack_range * 2.0:
+			return true
+
+	return false
+
+
+## Performs attack
+func _perform_attack():
+	if zombie_body.has_method("attack"):
+		zombie_body.attack()
+
+
+## Called when zombie successfully hits a player
+func _on_attack_hit():
+	hit_player_this_step = true
+
+
+## Called when zombie falls down
+func _on_fell_down():
+	fell_down = true
+
+
+## Check if episode should end
+func _check_if_done() -> bool:
+	# Episode ends on timeout (prevents long rollouts that freeze game)
+	if episode_time >= episode_max_duration:
+		return true
+
+	# Episode ends if zombie falls off map
+	if zombie_body.global_position.y < -10.0:
+		return true
+
+	# Episode ends if zombie dies
+	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
+		return true
+
+	return false
+
+
+## Reset episode (overrides AIController3D.reset())
+func reset():
+	super.reset()  # Call base class reset
+
+	# Reset episode timer
+	episode_time = 0.0
+
+	# Reset internal state
+	attack_cooldown = 0.0
+	fell_down = false
+	hit_player_this_step = false
+	distance_to_nearest_player = 999.0
+	last_distance_to_player = 999.0
+
+	# Reset zombie position and state (respawn)
+	if zombie_body and zombie_body.has_method("reset"):
+		zombie_body.reset()
+
+	# Update position after reset
+	if zombie_body:
+		last_position = zombie_body.global_position

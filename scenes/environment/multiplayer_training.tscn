@@ -1,0 +1,66 @@
+[gd_scene load_steps=6 format=3 uid="uid://f9n4t6s8u1v7w"]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/zombie.tscn" id="1_zombie"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player_dummy.tscn" id="2_player"]
+[ext_resource type="Script" path="res://addons/godot_rl_agents/sync.gd" id="3_sync_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(100, 1, 100)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(100, 1, 100)
+
+[node name="MultiplayerTraining" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="Zombies" type="Node3D" parent="."]
+
+[node name="Zombie1" parent="Zombies" instance=ExtResource("1_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0.5, -15)
+
+[node name="Zombie2" parent="Zombies" instance=ExtResource("1_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0.5, 15)
+
+[node name="Zombie3" parent="Zombies" instance=ExtResource("1_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0.5, -15)
+
+[node name="Zombie4" parent="Zombies" instance=ExtResource("1_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0.5, 15)
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="PlayerDummy1" parent="Players" instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.5, 0)
+movement_pattern = "circle"
+
+[node name="PlayerDummy2" parent="Players" instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.5, 0)
+movement_pattern = "circle"
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 30, 30)
+
+[node name="Sync" type="Node" parent="."]
+script = ExtResource("3_sync_script")
+control_mode = 1
+action_repeat = 8
+speed_up = 1.0

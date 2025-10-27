@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "Bash(chmod:*)",
+      "Bash(godot:*)",
+      "WebFetch(domain:docs.godotengine.org)",
+      "Bash(timeout 10 godot:*)",
+      "Bash(timeout 15 godot:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
