@@ -1,6 +1,8 @@
 extends "res://addons/godot_rl_agents/sync.gd"
 ## Debug wrapper for Sync node to add logging
 
+var initial_reset_done := false  # Track if we've completed the initial handshake reset
+
 func _ready():
 	print("=== DEBUG: Sync._ready() START ===")
 	print("Waiting one frame to ensure all nodes are ready...")
@@ -83,3 +85,15 @@ func _get_agents():
 	else:
 		print("WARNING: No training agents found!")
 	print("===============================")
+
+
+## Override _reset_agents to only reset on first call (handshake)
+## After that, agents reset individually when they die
+func _reset_agents(agents = all_agents):
+	if not initial_reset_done:
+		print("[SYNC] Performing initial reset for GDRL handshake")
+		super._reset_agents(agents)
+		initial_reset_done = true
+	else:
+		print("[SYNC] Ignoring episode reset - agents reset individually on death")
+		# Don't call super - skip the reset but let training continue

@@ -26,21 +26,18 @@ class_name ZombieAIController
 @export var reward_maintain_balance := 0.1      # Reward for staying upright per step
 @export var penalty_fall := -5.0                # Penalty for falling
 @export var penalty_stuck := -0.2               # Penalty for not moving
+@export var penalty_airborne := -0.15           # Penalty for being in air (discourages spam jumping)
 @export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
 
 # Episode management (for real-time training)
-@export var episode_max_duration := 60.0  # Max seconds per episode (prevents long rollouts)
 @export var respawn_on_death := true      # Respawn zombie after death to continue training
 
 # Internal state
 var zombie_body: CharacterBody3D
 var attack_cooldown := 0.0
 var last_position := Vector3.ZERO
-var distance_to_nearest_player := 999.0
-var last_distance_to_player := 999.0
 var fell_down := false
 var hit_player_this_step := false
-var episode_time := 0.0  # Track episode duration
 
 # Cached references
 var players := []
@@ -52,6 +49,9 @@ func _ready():
 	zombie_body = get_parent() as CharacterBody3D
 	last_position = zombie_body.global_position
 
+	# Disable automatic resets - zombies only reset when they die or fall off map
+	reset_after = 999999999  # Effectively infinite
+
 	# Connect to zombie's attack system
 	if zombie_body.has_signal("attack_hit"):
 		zombie_body.attack_hit.connect(_on_attack_hit)
@@ -62,15 +62,18 @@ func _ready():
 func _physics_process(delta):
 	super._physics_process(delta)
 
-	# Track episode time
-	episode_time += delta
-
 	# Check if we need to reset
 	if needs_reset:
+		var zombie_name = zombie_body.name if zombie_body else "Unknown"
+		print("[NEEDS_RESET] Zombie ", zombie_name, " needs_reset triggered")
 		reset()
 
 	# Update done status
+	var old_done = done
 	done = _check_if_done()
+	if done and not old_done:
+		var zombie_name = zombie_body.name if zombie_body else "Unknown"
+		print("[DONE] Zombie ", zombie_name, " done flag set to true")
 
 	# Update attack cooldown
 	if attack_cooldown > 0:
@@ -79,11 +82,6 @@ func _physics_process(delta):
 	# Update cached references
 	_update_player_references()
 	_update_zombie_references()
-
-	# Update distance tracking for rewards
-	if players.size() > 0:
-		last_distance_to_player = distance_to_nearest_player
-		distance_to_nearest_player = zombie_body.global_position.distance_to(players[0].global_position)
 
 
 ## Returns observation space size
@@ -238,10 +236,15 @@ func get_reward() -> float:
 			reward += penalty_fall
 			fell_down = false  # Reset flag
 
-		# Reward for forward movement
+		# Penalty for being stuck
 		var moved_distance = zombie_body.global_position.distance_to(last_position)
 		if moved_distance < 0.01:  # Stuck
 			reward += penalty_stuck
+
+		# Penalty for being airborne (discourages spam jumping)
+		# Attack reward (+10.0) is much larger, so beneficial jumps still net positive
+		if not zombie_body.is_on_floor():
+			reward += penalty_airborne
 
 	# === PHASE 2: NAVIGATION ===
 	if training_phase >= 2:
@@ -250,10 +253,21 @@ func get_reward() -> float:
 
 	# === PHASE 3: PLAYER PURSUIT ===
 	if training_phase >= 3:
-		# Reward for getting closer to nearest player
+		# Reward for moving toward nearest player (ignores player movement)
 		if players.size() > 0:
-			var distance_delta = last_distance_to_player - distance_to_nearest_player
-			reward += distance_delta * reward_move_toward_player
+			# Calculate zombie's displacement since last step
+			var zombie_displacement = zombie_body.global_position - last_position
+
+			# Calculate direction to player
+			var nearest_player = players[0]
+			var direction_to_player = (nearest_player.global_position - zombie_body.global_position).normalized()
+
+			# Project zombie's movement onto the direction toward player
+			# Positive = moved toward player, negative = moved away, zero = perpendicular/stationary
+			var effective_movement = zombie_displacement.dot(direction_to_player)
+
+			# Reward based on zombie's actual movement toward player
+			reward += effective_movement * reward_move_toward_player
 
 	# === PHASE 4: COMBAT ===
 	if training_phase >= 4:
@@ -267,6 +281,9 @@ func get_reward() -> float:
 		# Reward for coordinated attacks (multiple zombies near same player)
 		if _check_pack_coordination():
 			reward += reward_pack_coordination
+
+	# Update position tracking for next step
+	last_position = zombie_body.global_position
 
 	return reward
 
@@ -401,10 +418,6 @@ func _on_fell_down():
 
 ## Check if episode should end
 func _check_if_done() -> bool:
-	# Episode ends on timeout (prevents long rollouts that freeze game)
-	if episode_time >= episode_max_duration:
-		return true
-
 	# Episode ends if zombie falls off map
 	if zombie_body.global_position.y < -10.0:
 		return true
@@ -413,22 +426,24 @@ func _check_if_done() -> bool:
 	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
 		return true
 
+	# No time-based reset - continuous training during gameplay
 	return false
 
 
 ## Reset episode (overrides AIController3D.reset())
 func reset():
-	super.reset()  # Call base class reset
+	# Debug: Print what triggered this reset
+	var zombie_name = zombie_body.name if zombie_body else "Unknown"
+	var is_dead = zombie_body.is_dead() if zombie_body and zombie_body.has_method("is_dead") else false
+	var pos_y = zombie_body.global_position.y if zombie_body else 0.0
+	print("[RESET] Zombie ", zombie_name, " resetting - Dead: ", is_dead, " Y-pos: ", pos_y, " done=", done)
 
-	# Reset episode timer
-	episode_time = 0.0
+	super.reset()  # Call base class reset
 
 	# Reset internal state
 	attack_cooldown = 0.0
 	fell_down = false
 	hit_player_this_step = false
-	distance_to_nearest_player = 999.0
-	last_distance_to_player = 999.0
 
 	# Reset zombie position and state (respawn)
 	if zombie_body and zombie_body.has_method("reset"):

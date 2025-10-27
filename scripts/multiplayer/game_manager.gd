@@ -13,12 +13,17 @@ signal client_connected
 @export var default_port := 7777
 @export var max_players := 16
 
-# Spawn points for players
+# Spawn points for players (spread throughout the larger 300x300 map)
 @export var spawn_points: Array[Vector3] = [
-	Vector3(-10, 0.5, 10),
-	Vector3(10, 0.5, 10),
-	Vector3(-10, 0.5, -10),
-	Vector3(10, 0.5, -10),
+	Vector3(0, 0.5, 0),        # Center
+	Vector3(-70, 0.5, -70),    # Southwest corner area
+	Vector3(70, 0.5, -70),     # Southeast corner area
+	Vector3(-70, 0.5, 70),     # Northwest corner area
+	Vector3(70, 0.5, 70),      # Northeast corner area
+	Vector3(-50, 0.5, 0),      # West side
+	Vector3(50, 0.5, 0),       # East side
+	Vector3(0, 0.5, -50),      # South side
+	Vector3(0, 0.5, 50),       # North side
 ]
 
 var players := {}
