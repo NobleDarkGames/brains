@@ -51,6 +51,8 @@ var target_rotation_velocity := 0.0  # For smooth rotation
 # Episode tracking
 var episode_number := 0
 var episode_reward := 0.0
+var spawn_time := 0.0  # Time when agent spawned (for survival time calculation)
+var last_survival_time := 0.0  # Duration of last life (in seconds)
 
 # Cached references
 var players := []
@@ -65,6 +67,9 @@ func _ready():
 	# Disable automatic resets - zombies only reset when they die or fall off map
 	reset_after = 999999999  # Effectively infinite
 
+	# Initialize spawn time
+	spawn_time = Time.get_ticks_msec() / 1000.0
+
 	# Connect to zombie's attack system
 	if zombie_body.has_signal("attack_hit"):
 		zombie_body.attack_hit.connect(_on_attack_hit)
@@ -77,15 +82,14 @@ func _ready():
 func _physics_process(delta):
 	super._physics_process(delta)
 
-	# Check if we need to reset
+	# Check if zombie died and needs manual respawn (continuous training mode)
+	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
+		_handle_death_and_respawn()
+		return  # Skip rest of processing this frame
+
+	# Check if we need to reset (GDRL-triggered, only for handshake/fall off map)
 	if needs_reset:
 		reset()
-
-	# Update done status
-	var old_done = done
-	done = _check_if_done()
-	if done and not old_done:
-		var zombie_name = zombie_body.name if zombie_body else "Unknown"
 
 	# Update attack cooldown
 	if attack_cooldown > 0:
@@ -513,26 +517,60 @@ func _on_damage_taken(amount: float):
 	damage_taken_this_step += amount
 
 
-## Check if episode should end
+## Handle death and respawn in continuous training (Godot-side only, no GDRL reset)
+func _handle_death_and_respawn() -> void:
+	var zombie_name = zombie_body.name if zombie_body else "Unknown"
+
+	# Calculate survival time
+	var current_time = Time.get_ticks_msec() / 1000.0
+	last_survival_time = current_time - spawn_time
+
+	print("[AI Controller] ", zombie_name, " died! Survived %.1fs, reward: %.2f" % [last_survival_time, episode_reward])
+
+	# Reset internal AI state (but don't call super.reset() - no GDRL involvement)
+	episode_number += 1
+	episode_reward = 0.0
+	attack_cooldown = 0.0
+	fell_down = false
+	hit_player_this_step = false
+	damage_taken_this_step = 0.0
+
+	# Respawn zombie body
+	if zombie_body.has_method("reset"):
+		zombie_body.reset()
+
+	# Update position tracking
+	last_position = zombie_body.global_position
+
+	# Record new spawn time
+	spawn_time = Time.get_ticks_msec() / 1000.0
+
+	print("[AI Controller] ", zombie_name, " respawned successfully")
+
+
+## Check if episode should end (only for GDRL-triggered resets like falling off map)
 func _check_if_done() -> bool:
 	# Episode ends if zombie falls off map
 	if zombie_body.global_position.y < -10.0:
+		print("[AI Controller] ", zombie_body.name, " fell off map!")
 		return true
 
-	# Episode ends if zombie dies
-	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
-		return true
-
+	# Death is now handled separately in _physics_process, not through GDRL reset
 	# No time-based reset - continuous training during gameplay
 	return false
 
 
 ## Reset episode (overrides AIController3D.reset())
 func reset():
-	# Emit episode ended signal before reset (skip episode 0 - it's just GDRL handshake)
+	var zombie_name = zombie_body.name if zombie_body else "Unknown"
+	print("[AI Controller] ", zombie_name, " reset() called!")
+
+	# Calculate survival time before reset (skip episode 0 - it's just GDRL handshake)
 	if episode_number > 0:
-		var zombie_name = zombie_body.name if zombie_body else "Unknown"
-		print("[AI Controller] ", zombie_name, " episode ", episode_number, " ended. Reward: ", episode_reward)
+		var current_time = Time.get_ticks_msec() / 1000.0
+		last_survival_time = current_time - spawn_time
+
+		print("[AI Controller] ", zombie_name, " survived %.1fs, reward: %.2f" % [last_survival_time, episode_reward])
 		episode_ended.emit(episode_reward, episode_number)
 
 	episode_number += 1
@@ -553,3 +591,6 @@ func reset():
 	# Update position after reset
 	if zombie_body:
 		last_position = zombie_body.global_position
+
+	# Record new spawn time
+	spawn_time = Time.get_ticks_msec() / 1000.0

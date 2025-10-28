@@ -138,15 +138,17 @@ func _training_process():
 			print("[SYNC DEBUG] NOT accumulating time. connected=", connected, " agents=", agents_training.size())
 
 
-## Sample current rewards from all agents
+## Sample current rewards and survival time from all agents
 func _sample_rewards() -> void:
 	if agents_training.size() == 0:
 		print("[SYNC ERROR] No training agents to sample!")
 		return
 
 	var total_reward := 0.0
+	var total_survival := 0.0
 	var agent_count := 0
-	var valid_agents := 0
+	var valid_rewards := 0
+	var valid_survivals := 0
 
 	for agent in agents_training:
 		if not is_instance_valid(agent):
@@ -155,31 +157,46 @@ func _sample_rewards() -> void:
 		# Access episode_reward from ZombieAIController (accumulated over agent's lifetime)
 		# GDRL zeros agent.reward after each step, so we need the accumulated value
 		var agent_reward: float = agent.episode_reward if "episode_reward" in agent else 0.0
+
+		# Calculate current survival time (time since last spawn)
+		var current_time := Time.get_ticks_msec() / 1000.0
+		var spawn_time: float = agent.spawn_time if "spawn_time" in agent else current_time
+		var survival_time := current_time - spawn_time
+
 		var agent_name: String = agent.get_parent().name if agent.get_parent() else "Unknown"
 
 		if agent_reward != 0.0:  # Only log non-zero rewards to reduce spam
-			print("[SYNC DEBUG] Agent ", agent_name, " episode_reward=", agent_reward)
+			print("[SYNC DEBUG] Agent ", agent_name, " reward=%.2f survival=%.1fs" % [agent_reward, survival_time])
 
 		total_reward += agent_reward
+		total_survival += survival_time
 		agent_count += 1
+
 		if agent_reward != 0.0:
-			valid_agents += 1
+			valid_rewards += 1
+		if survival_time > 0.1:  # Count agents that have been alive for more than 0.1s
+			valid_survivals += 1
 
 	if agent_count > 0:
 		var mean_reward := total_reward / agent_count
+		var mean_survival := total_survival / agent_count
 		sample_count += 1
 
-		print("[SYNC] Sample #", sample_count, ": mean=%.3f from %d agents (%d non-zero)" % [mean_reward, agent_count, valid_agents])
+		print("[SYNC] Sample #%d: reward=%.3f (%d active) survival=%.1fs" % [sample_count, mean_reward, valid_rewards, mean_survival])
 
-		# Emit to reward tracker
+		# Emit to reward tracker with both metrics
 		var reward_tracker = get_node_or_null("/root/MultiplayerFPSGame/RewardTracker")
 		if reward_tracker:
-			if reward_tracker.has_signal("episode_completed"):
-				# Use sample_count as pseudo-episode number
+			if reward_tracker.has_signal("metrics_sampled"):
+				# New signal with both reward and survival time
+				reward_tracker.emit_signal("metrics_sampled", mean_reward, mean_survival, sample_count)
+				print("[SYNC] ✓ Metrics emitted to RewardTracker")
+			elif reward_tracker.has_signal("episode_completed"):
+				# Fallback to old signal (reward only)
 				reward_tracker.emit_signal("episode_completed", mean_reward, sample_count)
-				print("[SYNC] ✓ Signal emitted to RewardTracker")
+				print("[SYNC] ✓ Reward emitted to RewardTracker (old signal)")
 			else:
-				print("[SYNC ERROR] RewardTracker missing 'episode_completed' signal!")
+				print("[SYNC ERROR] RewardTracker missing signals!")
 		else:
 			print("[SYNC ERROR] RewardTracker not found at /root/MultiplayerFPSGame/RewardTracker")
 	else:

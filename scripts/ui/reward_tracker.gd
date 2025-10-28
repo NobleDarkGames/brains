@@ -5,6 +5,7 @@ extends Node
 class_name RewardTracker
 
 signal episode_completed(mean_reward: float, episode_number: int)
+signal metrics_sampled(mean_reward: float, mean_survival: float, sample_number: int)
 
 # Episode tracking
 var current_episode := 0
@@ -105,8 +106,16 @@ func _connect_to_graph() -> void:
 	# Find reward graph in scene
 	var graph = get_node_or_null("/root/MultiplayerFPSGame/TrainingUI/RewardGraph")
 
-	if graph and graph.has_method("add_reward"):
-		episode_completed.connect(graph.add_reward)
-		print("[RewardTracker] Connected to RewardGraph")
+	if graph:
+		# Connect new dual-metric signal if available
+		if graph.has_method("add_metrics"):
+			metrics_sampled.connect(graph.add_metrics)
+			print("[RewardTracker] Connected metrics_sampled to RewardGraph.add_metrics()")
+		# Fallback to old single-metric signal
+		elif graph.has_method("add_reward"):
+			episode_completed.connect(graph.add_reward)
+			print("[RewardTracker] Connected episode_completed to RewardGraph.add_reward()")
+		else:
+			print("[RewardTracker] Warning: RewardGraph has no compatible methods")
 	else:
 		print("[RewardTracker] Warning: RewardGraph not found")

@@ -110,11 +110,14 @@ func take_damage(amount: float):
 	health -= amount
 	health = max(0, health)
 
+	print("[Zombie] ", name, " took ", amount, " damage. Health: ", health)
+
 	# Emit signals for AI controller and health bar
 	damage_taken.emit(amount)
 	health_changed.emit(health)
 
 	if health <= 0:
+		print("[Zombie] ", name, " health <= 0, calling die()")
 		die()
 
 
@@ -128,14 +131,16 @@ func take_damage_rpc(amount: float, from_peer: int):
 
 ## Die
 func die():
+	print("[Zombie] ", name, " died! Emitting signal. continuous_training=", continuous_training)
 	died.emit()
 
 	if continuous_training:
 		# Don't destroy - let AI controller handle respawn via reset()
 		# The zombie will be reset when the episode ends
-		pass
+		print("[Zombie] ", name, " waiting for AI controller to reset")
 	else:
 		# Destroy zombie (for non-training gameplay)
+		print("[Zombie] ", name, " queue_free()")
 		queue_free()
 
 
@@ -156,6 +161,7 @@ func is_dead() -> bool:
 
 ## Reset zombie to spawn
 func reset():
+	print("[Zombie] ", name, " reset() called. Respawning at ", spawn_position)
 	global_position = spawn_position
 	rotation = spawn_rotation
 	velocity = Vector3.ZERO
@@ -163,6 +169,7 @@ func reset():
 	is_attacking_flag = false
 	upright = true
 	health_changed.emit(health)
+	print("[Zombie] ", name, " respawned with ", health, " health")
 
 
 ## Reset with random spawn position (for training variety)
