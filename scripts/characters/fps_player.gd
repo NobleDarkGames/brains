@@ -1,6 +1,9 @@
 extends CharacterBody3D
 ## First-person shooter player controller for multiplayer
 ## Designed to work as training target for RL zombies
+##
+## Uses hybrid weapon system: shooting logic in player with optional
+## weapon resource support for future extensibility
 
 class_name FPSPlayer
 
@@ -8,49 +11,48 @@ signal health_changed(new_health: float)
 signal died
 signal respawned
 
-# Movement
-@export var move_speed := 5.0
-@export var sprint_speed := 8.0
-@export var jump_velocity := 4.5
-@export var mouse_sensitivity := 0.002
+# Movement parameters
+@export var move_speed: float = 5.0
+@export var sprint_speed: float = 8.0
+@export var jump_velocity: float = 4.5
+@export var mouse_sensitivity: float = 0.002
 
-# Combat
-@export var max_health := 100.0
-@export var respawn_delay := 3.0
-@export var fire_rate := 0.15  # Seconds between shots (semi-auto)
-@export var damage_per_shot := 25.0
+# Combat parameters - Can be overridden by weapon resource
+@export var max_health: float = 100.0
+@export var respawn_delay: float = 3.0
+@export var fire_rate: float = 0.15
+@export var damage_per_shot: float = 25.0
 
-# Physics
-@export var gravity := 9.8
+# Physics parameters
+@export var gravity: float = 9.8
 
-# State
-var health := max_health
-var is_dead := false
-var can_move := true
-var shot_cooldown := 0.0  # Time until next shot allowed
+# Optional weapon resource (for future extensibility)
+@export var current_weapon_resource: Resource = null
 
-# Camera
+# State variables
+var health: float = max_health
+var is_dead: bool = false
+var can_move: bool = true
+var shot_cooldown: float = 0.0
+var spawn_position: Vector3 = Vector3.ZERO
+var spawn_rotation: Vector3 = Vector3.ZERO
+var player_id: int = 1
+
+# Weapon visuals
+var bob_time: float = 0.0
+var bob_frequency: float = 2.0
+var bob_amplitude: float = 0.05
+var weapon_base_position: Vector3 = Vector3.ZERO
+var recoil_time: float = 0.0
+
+# Node references
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var head: Node3D = $Head
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
 @onready var crosshair: Control = $HUD/Crosshair
 
-# Weapon bob
-var bob_time := 0.0
-var bob_frequency := 2.0
-var bob_amplitude := 0.05
-var weapon_base_position := Vector3.ZERO
-var recoil_time := 0.0  # Time remaining for recoil animation
 
-# Spawn point
-var spawn_position := Vector3.ZERO
-var spawn_rotation := Vector3.ZERO
-
-# Multiplayer
-var player_id := 1
-
-
-func _ready():
+func _ready() -> void:
 	add_to_group("players")
 
 	# Store spawn point
@@ -61,21 +63,24 @@ func _ready():
 	if weapon:
 		weapon_base_position = weapon.position
 
+	# Load stats from weapon resource if available
+	_load_weapon_stats()
+
 	# Capture mouse for FPS controls
 	if is_multiplayer_authority():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _enter_tree():
+func _enter_tree() -> void:
 	# Set multiplayer authority (only for multiplayer mode with numeric names)
 	# In single-player mode, default authority is used
 	if multiplayer.has_multiplayer_peer():
-		var peer_id = str(name).to_int()
+		var peer_id := str(name).to_int()
 		if peer_id > 0:
 			set_multiplayer_authority(peer_id)
 
 
-func _physics_process(delta):
+func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		return
 
@@ -91,11 +96,11 @@ func _physics_process(delta):
 		velocity.y = jump_velocity
 
 	# Handle movement
-	var input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction = (head.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := (head.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 
 	# Sprint
-	var current_speed = sprint_speed if Input.is_action_pressed("sprint") else move_speed
+	var current_speed := sprint_speed if Input.is_action_pressed("sprint") else move_speed
 
 	if direction:
 		velocity.x = direction.x * current_speed
@@ -119,7 +124,7 @@ func _physics_process(delta):
 		shot_cooldown = fire_rate
 
 
-func _unhandled_input(event):
+func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority():
 		return
 
@@ -130,7 +135,7 @@ func _unhandled_input(event):
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
-		head.rotation.x = clamp(head.rotation.x, -PI/2, PI/2)
+		head.rotation.x = clamp(head.rotation.x, -PI / 2, PI / 2)
 
 	# Toggle mouse capture
 	if event.is_action_pressed("ui_cancel"):
@@ -140,7 +145,21 @@ func _unhandled_input(event):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func shoot():
+## Load weapon stats from weapon resource if available
+func _load_weapon_stats() -> void:
+	if current_weapon_resource and current_weapon_resource.has_method("get"):
+		if current_weapon_resource.has("fire_rate"):
+			fire_rate = current_weapon_resource.fire_rate
+		if current_weapon_resource.has("damage"):
+			damage_per_shot = current_weapon_resource.damage
+		if current_weapon_resource.has("bob_frequency"):
+			bob_frequency = current_weapon_resource.bob_frequency
+		if current_weapon_resource.has("bob_amplitude"):
+			bob_amplitude = current_weapon_resource.bob_amplitude
+
+
+## Primary shooting function - exact copy from working version
+func shoot() -> void:
 	# Trigger recoil animation
 	recoil_time = 0.1
 
@@ -148,11 +167,11 @@ func shoot():
 	_flash_crosshair()
 
 	# Basic raycast shooting
-	var space_state = get_world_3d().direct_space_state
-	var camera_pos = camera.global_position
-	var camera_forward = -camera.global_transform.basis.z
+	var space_state := get_world_3d().direct_space_state
+	var camera_pos := camera.global_position
+	var camera_forward := -camera.global_transform.basis.z
 
-	var query = PhysicsRayQueryParameters3D.create(
+	var query := PhysicsRayQueryParameters3D.create(
 		camera_pos,
 		camera_pos + camera_forward * 100.0
 	)
@@ -162,12 +181,12 @@ func shoot():
 
 	print("[SHOOT] Firing raycast from ", camera_pos, " forward direction ", camera_forward)
 
-	var result = space_state.intersect_ray(query)
+	var result := space_state.intersect_ray(query)
 
 	if result:
-		var hit_object = result.collider
-		var distance = result.position.distance_to(camera_pos)
-		var hit_pos = result.position
+		var hit_object: Node3D = result.collider
+		var distance: float = result.position.distance_to(camera_pos)
+		var hit_pos: Vector3 = result.position
 		print("[SHOOT] Hit object: ", hit_object.name, " (", hit_object.get_class(), ") at distance: ", distance)
 		print("[SHOOT] Hit position: ", hit_pos)
 		print("[SHOOT] Is in zombies group: ", hit_object.is_in_group("zombies"))
@@ -182,7 +201,7 @@ func shoot():
 
 		# Damage zombies via RPC
 		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage_rpc"):
-			var my_id = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+			var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 			print("[SHOOT] HIT! Dealing ", damage_per_shot, " damage at ", distance, " meters")
 			hit_object.rpc("take_damage_rpc", damage_per_shot, my_id)
 
@@ -194,7 +213,8 @@ func shoot():
 		print("[SHOOT] Raycast hit nothing")
 
 
-func take_damage(amount: float):
+## Apply damage to this player
+func take_damage(amount: float) -> void:
 	if is_dead:
 		return
 
@@ -206,15 +226,16 @@ func take_damage(amount: float):
 		die()
 
 
-## Take damage (networked RPC)
+## Take damage via RPC (networked)
 @rpc("any_peer", "call_local", "reliable")
-func take_damage_rpc(amount: float, from_peer: int):
+func take_damage_rpc(amount: float, from_peer: int) -> void:
 	# Authority validates and applies damage
 	if is_multiplayer_authority():
 		take_damage(amount)
 
 
-func die():
+## Handle player death
+func die() -> void:
 	if is_dead:
 		return
 
@@ -229,7 +250,8 @@ func die():
 	respawn()
 
 
-func respawn():
+## Respawn the player
+func respawn() -> void:
 	health = max_health
 	is_dead = false
 	can_move = true
@@ -244,62 +266,70 @@ func respawn():
 	print("Player ", name, " respawned!")
 
 
+## Get current health value
 func get_health() -> float:
 	return health
 
 
+## Check if player is dead
 func is_player_dead() -> bool:
 	return is_dead
 
 
-func set_spawn_point(pos: Vector3, rot: Vector3 = Vector3.ZERO):
+## Set spawn point for respawning
+func set_spawn_point(pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
 	spawn_position = pos
 	spawn_rotation = rot
 
 
-func _show_hit_effect(zombie: Node3D):
-	# Flash the zombie mesh red briefly
-	var mesh_instance = zombie.get_node_or_null("MeshInstance3D")
-	if mesh_instance and mesh_instance is MeshInstance3D:
-		# Get the material
-		var material = mesh_instance.get_surface_override_material(0)
-		if not material:
-			material = mesh_instance.mesh.surface_get_material(0)
+## Show hit effect on zombie (red flash)
+func _show_hit_effect(zombie: Node3D) -> void:
+	var mesh_instance := zombie.get_node_or_null("MeshInstance3D")
+	if not mesh_instance or not mesh_instance is MeshInstance3D:
+		return
 
-		if material:
-			# Clone material to avoid affecting all zombies
-			var temp_material = material.duplicate()
-			mesh_instance.set_surface_override_material(0, temp_material)
+	# Get the material
+	var material: Material = mesh_instance.get_surface_override_material(0)
+	if not material:
+		material = mesh_instance.mesh.surface_get_material(0)
 
-			# Flash red
-			if temp_material is StandardMaterial3D:
-				temp_material.albedo_color = Color(1, 0, 0, 1)  # Red
+	if not material:
+		return
 
-			# Reset after short delay
-			await get_tree().create_timer(0.1).timeout
-			if is_instance_valid(mesh_instance):
-				mesh_instance.set_surface_override_material(0, null)
+	# Clone material to avoid affecting all zombies
+	var temp_material: Material = material.duplicate()
+	mesh_instance.set_surface_override_material(0, temp_material)
+
+	# Flash red
+	if temp_material is StandardMaterial3D:
+		temp_material.albedo_color = Color(1, 0, 0, 1)
+
+	# Reset after short delay
+	await get_tree().create_timer(0.1).timeout
+	if is_instance_valid(mesh_instance):
+		mesh_instance.set_surface_override_material(0, null)
 
 
-func _update_weapon_bob(delta: float):
+## Update weapon bob animation
+func _update_weapon_bob(delta: float) -> void:
 	if not weapon or not is_multiplayer_authority():
 		return
 
-	var target_position = weapon_base_position
+	var target_position := weapon_base_position
 
 	# Apply recoil effect (kicks weapon back)
 	if recoil_time > 0:
 		recoil_time -= delta
-		var recoil_strength = recoil_time / 0.1  # Normalize to 0-1
-		target_position += Vector3(0, -0.05 * recoil_strength, 0.1 * recoil_strength)  # Back and down
+		var recoil_strength: float = recoil_time / 0.1
+		target_position += Vector3(0, -0.05 * recoil_strength, 0.1 * recoil_strength)
 
 	# Only bob when moving on ground (and not recoiling)
-	var velocity_2d = Vector2(velocity.x, velocity.z)
+	var velocity_2d := Vector2(velocity.x, velocity.z)
 	if velocity_2d.length() > 0.5 and is_on_floor() and recoil_time <= 0:
 		bob_time += delta * velocity_2d.length() / move_speed
 
 		# Calculate bob offset
-		var bob_offset = Vector3(
+		var bob_offset := Vector3(
 			cos(bob_time * bob_frequency) * bob_amplitude * 0.5,
 			sin(bob_time * bob_frequency * 2.0) * bob_amplitude,
 			0.0
@@ -313,37 +343,34 @@ func _update_weapon_bob(delta: float):
 	weapon.position = weapon.position.lerp(target_position, delta * 15.0)
 
 
-## Flash crosshair white on shoot
-func _flash_crosshair():
+## Flash crosshair white when shooting
+func _flash_crosshair() -> void:
 	if not crosshair:
 		return
 
 	for child in crosshair.get_children():
 		if child is ColorRect:
-			child.color = Color(1, 1, 1, 1)  # White
+			child.color = Color(1, 1, 1, 1)
 			await get_tree().create_timer(0.05).timeout
 			if is_instance_valid(child):
-				child.color = Color(1, 1, 1, 0.8)  # Back to semi-transparent
+				child.color = Color(1, 1, 1, 0.8)
 
 
 ## Show visual impact marker at hit location
-func _show_impact_marker(position: Vector3, is_zombie_hit: bool):
-	var marker = MeshInstance3D.new()
+func _show_impact_marker(impact_position: Vector3, is_zombie_hit: bool) -> void:
+	var marker := MeshInstance3D.new()
 	get_tree().root.add_child(marker)
-	marker.global_position = position
+	marker.global_position = impact_position
 
 	# Create sphere mesh
-	var sphere = SphereMesh.new()
+	var sphere := SphereMesh.new()
 	sphere.radius = 0.1
 	sphere.height = 0.2
 	marker.mesh = sphere
 
 	# Create material - red for zombie hits, yellow for environment hits
-	var material = StandardMaterial3D.new()
-	if is_zombie_hit:
-		material.albedo_color = Color(1, 0, 0, 1)  # Red for zombie hit
-	else:
-		material.albedo_color = Color(1, 1, 0, 1)  # Yellow for environment hit
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1, 0, 0, 1) if is_zombie_hit else Color(1, 1, 0, 1)
 	material.emission_enabled = true
 	material.emission = material.albedo_color
 	material.emission_energy_multiplier = 2.0

@@ -12,7 +12,12 @@
       "Bash(timeout 5 godot:*)",
       "Bash(timeout 3 godot:*)",
       "Bash(timeout 2 godot:*)",
-      "Bash(tree:*)"
+      "Bash(tree:*)",
+      "Bash(timeout 30 godot:*)",
+      "WebFetch(domain:kidscancode.org)",
+      "WebFetch(domain:forum.godotengine.org)",
+      "WebFetch(domain:www.gdquest.com)",
+      "Read(//tmp/**)"
     ],
     "deny": [],
     "ask": []
