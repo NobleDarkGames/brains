@@ -100,19 +100,28 @@ func _hit_player(player):
 
 ## Take damage (local)
 func take_damage(amount: float):
+	print("[ZOMBIE DAMAGE] ", name, " taking ", amount, " damage. Health before: ", health)
 	health -= amount
 	health = max(0, health)
+	print("[ZOMBIE DAMAGE] ", name, " health after: ", health)
 
 	if health <= 0:
+		print("[ZOMBIE DAMAGE] ", name, " died!")
 		die()
 
 
 ## Take damage (networked RPC)
 @rpc("any_peer", "call_local", "reliable")
 func take_damage_rpc(amount: float, from_peer: int):
+	print("[ZOMBIE RPC] ", name, " received take_damage_rpc: ", amount, " from peer: ", from_peer)
+	print("[ZOMBIE RPC] Is server: ", multiplayer.is_server(), " Has peer: ", multiplayer.has_multiplayer_peer())
+
 	# Server/authority validates and applies damage
 	if multiplayer.is_server() or not multiplayer.has_multiplayer_peer():
+		print("[ZOMBIE RPC] ", name, " applying damage")
 		take_damage(amount)
+	else:
+		print("[ZOMBIE RPC] ", name, " NOT applying damage (not server)")
 
 
 ## Die

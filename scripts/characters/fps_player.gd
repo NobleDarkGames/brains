@@ -17,6 +17,8 @@ signal respawned
 # Combat
 @export var max_health := 100.0
 @export var respawn_delay := 3.0
+@export var fire_rate := 0.15  # Seconds between shots (semi-auto)
+@export var damage_per_shot := 25.0
 
 # Physics
 @export var gravity := 9.8
@@ -25,17 +27,20 @@ signal respawned
 var health := max_health
 var is_dead := false
 var can_move := true
+var shot_cooldown := 0.0  # Time until next shot allowed
 
 # Camera
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var head: Node3D = $Head
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
+@onready var crosshair: Control = $HUD/Crosshair
 
 # Weapon bob
 var bob_time := 0.0
 var bob_frequency := 2.0
 var bob_amplitude := 0.05
 var weapon_base_position := Vector3.ZERO
+var recoil_time := 0.0  # Time remaining for recoil animation
 
 # Spawn point
 var spawn_position := Vector3.ZERO
@@ -104,9 +109,14 @@ func _physics_process(delta):
 	# Weapon bobbing
 	_update_weapon_bob(delta)
 
-	# Shooting
-	if Input.is_action_pressed("shoot"):
+	# Update shot cooldown
+	if shot_cooldown > 0:
+		shot_cooldown -= delta
+
+	# Shooting (semi-auto with fire rate limit)
+	if Input.is_action_pressed("shoot") and shot_cooldown <= 0:
 		shoot()
+		shot_cooldown = fire_rate
 
 
 func _unhandled_input(event):
@@ -131,6 +141,12 @@ func _unhandled_input(event):
 
 
 func shoot():
+	# Trigger recoil animation
+	recoil_time = 0.1
+
+	# Flash crosshair on shoot
+	_flash_crosshair()
+
 	# Basic raycast shooting
 	var space_state = get_world_3d().direct_space_state
 	var camera_pos = camera.global_position
@@ -141,16 +157,41 @@ func shoot():
 		camera_pos + camera_forward * 100.0
 	)
 	query.exclude = [self]
+	# Explicitly set to detect all layers
+	query.collision_mask = 0xFFFFFFFF
+
+	print("[SHOOT] Firing raycast from ", camera_pos, " forward direction ", camera_forward)
 
 	var result = space_state.intersect_ray(query)
+
 	if result:
 		var hit_object = result.collider
+		var distance = result.position.distance_to(camera_pos)
+		var hit_pos = result.position
+		print("[SHOOT] Hit object: ", hit_object.name, " (", hit_object.get_class(), ") at distance: ", distance)
+		print("[SHOOT] Hit position: ", hit_pos)
+		print("[SHOOT] Is in zombies group: ", hit_object.is_in_group("zombies"))
+		print("[SHOOT] Has take_damage_rpc: ", hit_object.has_method("take_damage_rpc"))
+
+		# Check collision layer info
+		if hit_object is CollisionObject3D:
+			print("[SHOOT] Collision layer: ", hit_object.collision_layer, " mask: ", hit_object.collision_mask)
+
+		# Show impact marker at hit location
+		_show_impact_marker(hit_pos, hit_object.is_in_group("zombies"))
 
 		# Damage zombies via RPC
 		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage_rpc"):
 			var my_id = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-			hit_object.rpc("take_damage_rpc", 25.0, my_id)
-			# Visual feedback could go here
+			print("[SHOOT] HIT! Dealing ", damage_per_shot, " damage at ", distance, " meters")
+			hit_object.rpc("take_damage_rpc", damage_per_shot, my_id)
+
+			# Visual feedback: brief color flash on hit
+			_show_hit_effect(hit_object)
+		else:
+			print("[SHOOT] Hit ", hit_object.name, " but not a valid zombie target")
+	else:
+		print("[SHOOT] Raycast hit nothing")
 
 
 func take_damage(amount: float):
@@ -216,13 +257,45 @@ func set_spawn_point(pos: Vector3, rot: Vector3 = Vector3.ZERO):
 	spawn_rotation = rot
 
 
+func _show_hit_effect(zombie: Node3D):
+	# Flash the zombie mesh red briefly
+	var mesh_instance = zombie.get_node_or_null("MeshInstance3D")
+	if mesh_instance and mesh_instance is MeshInstance3D:
+		# Get the material
+		var material = mesh_instance.get_surface_override_material(0)
+		if not material:
+			material = mesh_instance.mesh.surface_get_material(0)
+
+		if material:
+			# Clone material to avoid affecting all zombies
+			var temp_material = material.duplicate()
+			mesh_instance.set_surface_override_material(0, temp_material)
+
+			# Flash red
+			if temp_material is StandardMaterial3D:
+				temp_material.albedo_color = Color(1, 0, 0, 1)  # Red
+
+			# Reset after short delay
+			await get_tree().create_timer(0.1).timeout
+			if is_instance_valid(mesh_instance):
+				mesh_instance.set_surface_override_material(0, null)
+
+
 func _update_weapon_bob(delta: float):
 	if not weapon or not is_multiplayer_authority():
 		return
 
-	# Only bob when moving on ground
+	var target_position = weapon_base_position
+
+	# Apply recoil effect (kicks weapon back)
+	if recoil_time > 0:
+		recoil_time -= delta
+		var recoil_strength = recoil_time / 0.1  # Normalize to 0-1
+		target_position += Vector3(0, -0.05 * recoil_strength, 0.1 * recoil_strength)  # Back and down
+
+	# Only bob when moving on ground (and not recoiling)
 	var velocity_2d = Vector2(velocity.x, velocity.z)
-	if velocity_2d.length() > 0.5 and is_on_floor():
+	if velocity_2d.length() > 0.5 and is_on_floor() and recoil_time <= 0:
 		bob_time += delta * velocity_2d.length() / move_speed
 
 		# Calculate bob offset
@@ -232,8 +305,54 @@ func _update_weapon_bob(delta: float):
 			0.0
 		)
 
-		weapon.position = weapon_base_position + bob_offset
-	else:
-		# Smoothly return to base position
-		weapon.position = weapon.position.lerp(weapon_base_position, delta * 10.0)
+		target_position += bob_offset
+	elif recoil_time <= 0:
 		bob_time = 0.0
+
+	# Smoothly move to target position
+	weapon.position = weapon.position.lerp(target_position, delta * 15.0)
+
+
+## Flash crosshair white on shoot
+func _flash_crosshair():
+	if not crosshair:
+		return
+
+	for child in crosshair.get_children():
+		if child is ColorRect:
+			child.color = Color(1, 1, 1, 1)  # White
+			await get_tree().create_timer(0.05).timeout
+			if is_instance_valid(child):
+				child.color = Color(1, 1, 1, 0.8)  # Back to semi-transparent
+
+
+## Show visual impact marker at hit location
+func _show_impact_marker(position: Vector3, is_zombie_hit: bool):
+	var marker = MeshInstance3D.new()
+	get_tree().root.add_child(marker)
+	marker.global_position = position
+
+	# Create sphere mesh
+	var sphere = SphereMesh.new()
+	sphere.radius = 0.1
+	sphere.height = 0.2
+	marker.mesh = sphere
+
+	# Create material - red for zombie hits, yellow for environment hits
+	var material = StandardMaterial3D.new()
+	if is_zombie_hit:
+		material.albedo_color = Color(1, 0, 0, 1)  # Red for zombie hit
+	else:
+		material.albedo_color = Color(1, 1, 0, 1)  # Yellow for environment hit
+	material.emission_enabled = true
+	material.emission = material.albedo_color
+	material.emission_energy_multiplier = 2.0
+	marker.mesh.surface_set_material(0, material)
+
+	# Make marker face camera
+	marker.look_at(camera.global_position, Vector3.UP)
+
+	# Remove after short duration
+	await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(marker):
+		marker.queue_free()

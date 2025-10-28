@@ -380,7 +380,7 @@ max_players = 16
 [node name="ZombieSpawner" type="Node3D" parent="."]
 script = ExtResource("4_spawner")
 zombie_scene = ExtResource("1_zombie")
-num_zombies = 20
+num_zombies = 5
 spawn_radius = 80.0
 spawn_height = 0.5
 training_phase = 3

@@ -14,11 +14,14 @@ class_name ZombieAIController
 @export var max_players_observed := 4  # Max number of players to track
 
 # Action settings
-@export var max_speed := 5.0           # Maximum movement speed
-@export var rotation_speed := 3.0      # Turning speed
+@export var max_speed := 4.0           # Maximum movement speed (reduced for smoother motion)
+@export var acceleration := 12.0       # How fast zombie accelerates/decelerates
+@export var rotation_speed := 2.5     # Turning speed (reduced for smoother rotation)
+@export var rotation_smoothing := 8.0  # Higher = smoother rotation transitions
 @export var attack_range := 2.0        # Distance to attack
 @export var attack_cooldown_time := 1.0  # Seconds between attacks
-@export var lunge_force := 10.0        # Force of lunge/jump attack
+@export var lunge_force := 15.0        # Maximum force of lunge/jump attack
+@export var min_jump_force := 3.0      # Minimum jump force (for small hops)
 
 # Reward tuning
 @export var reward_move_toward_player := 0.5    # Reward per meter closer to player
@@ -27,6 +30,7 @@ class_name ZombieAIController
 @export var penalty_fall := -5.0                # Penalty for falling
 @export var penalty_stuck := -0.2               # Penalty for not moving
 @export var penalty_airborne := -0.15           # Penalty for being in air (discourages spam jumping)
+@export var penalty_death := -10.0              # Penalty for dying (teaches cover/evasion)
 @export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
 
 # Episode management (for real-time training)
@@ -38,6 +42,7 @@ var attack_cooldown := 0.0
 var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
+var target_rotation_velocity := 0.0  # For smooth rotation
 
 # Cached references
 var players := []
@@ -91,8 +96,8 @@ func get_obs_space() -> Dictionary:
 	# Self state (13 values)
 	obs_size += 13  # pos(3) + vel(3) + rotation(4) + health(1) + attack_cd(1) + balance(1)
 
-	# Player observations (7 values per player)
-	obs_size += max_players_observed * 7  # rel_pos(3) + distance(1) + direction(3)
+	# Player observations (12 values per player) - expanded for smarter behavior
+	obs_size += max_players_observed * 12  # rel_pos(3) + distance(1) + direction(3) + is_aiming(1) + vel(3) + health(1)
 
 	# Raycast observations
 	obs_size += num_raycasts  # Distance per raycast
@@ -131,13 +136,26 @@ func get_obs() -> Dictionary:
 		_get_balance_factor()  # 1.0 = upright, 0.0 = fallen
 	])
 
-	# === PLAYER OBSERVATIONS (7 values per player) ===
+	# === PLAYER OBSERVATIONS (12 values per player) ===
 	for i in range(max_players_observed):
 		if i < players.size():
 			var player = players[i]
 			var rel_pos = player.global_position - pos
 			var distance = rel_pos.length()
 			var direction = rel_pos.normalized()
+
+			# Check if player is aiming at this zombie
+			var is_aiming_at_me = _is_player_aiming_at_zombie(player)
+
+			# Get player velocity
+			var player_vel = Vector3.ZERO
+			if player.has_method("get") and player.get("velocity") != null:
+				player_vel = player.velocity
+
+			# Get player health (normalized)
+			var player_health = 1.0
+			if player.has_method("get_health"):
+				player_health = clamp(player.get_health() / 100.0, 0.0, 1.0)
 
 			obs.append_array([
 				rel_pos.x / observation_radius,
@@ -146,11 +164,16 @@ func get_obs() -> Dictionary:
 				clamp(distance / observation_radius, 0.0, 1.0),
 				direction.x,
 				direction.y,
-				direction.z
+				direction.z,
+				is_aiming_at_me,  # 1.0 if player weapon aimed at zombie, 0.0 otherwise
+				player_vel.x / max_speed,  # Normalized velocity
+				player_vel.y / max_speed,
+				player_vel.z / max_speed,
+				player_health  # Normalized health
 			])
 		else:
 			# No player in this slot - use zeros
-			obs.append_array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+			obs.append_array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
 
 	# === OBSTACLE RAYCASTS (num_raycasts values) ===
 	obs.append_array(_get_raycast_observations())
@@ -193,27 +216,41 @@ func set_action(action) -> void:
 	if zombie_body == null:
 		return
 
+	var delta = get_physics_process_delta_time()
+
 	# Extract actions (actions come as arrays with size 1)
 	var move_x = clamp(action["movement_x"][0], -1.0, 1.0)
 	var move_z = clamp(action["movement_z"][0], -1.0, 1.0)
 	var rotation = clamp(action["rotation"][0], -1.0, 1.0)
-	var jump_action = action["jump"][0]
+	var jump_action = clamp(action["jump"][0], 0.0, 1.0)  # Now continuous 0-1
 	var attack_action = action["attack"][0]
 
-	# === MOVEMENT ===
-	var move_dir = Vector3(move_x, 0, move_z).normalized()
+	# === MOVEMENT (SMOOTHED) ===
+	# Calculate target velocity
+	var move_dir = Vector3(move_x, 0, move_z)
+	if move_dir.length() > 1.0:
+		move_dir = move_dir.normalized()
 	var target_velocity = move_dir * max_speed
 
-	# Apply movement to zombie (assuming CharacterBody3D)
-	zombie_body.velocity.x = target_velocity.x
-	zombie_body.velocity.z = target_velocity.z
+	# Smoothly accelerate towards target velocity
+	var current_horizontal_velocity = Vector3(zombie_body.velocity.x, 0, zombie_body.velocity.z)
+	var new_velocity = current_horizontal_velocity.lerp(target_velocity, acceleration * delta)
 
-	# === ROTATION ===
-	zombie_body.rotate_y(rotation * rotation_speed * get_physics_process_delta_time())
+	zombie_body.velocity.x = new_velocity.x
+	zombie_body.velocity.z = new_velocity.z
 
-	# === JUMP/LUNGE ===
-	if jump_action > 0.5 and zombie_body.is_on_floor():
-		zombie_body.velocity.y = lunge_force
+	# === ROTATION (SMOOTHED) ===
+	# Smoothly update target rotation velocity
+	var desired_rotation = rotation * rotation_speed
+	target_rotation_velocity = lerp(target_rotation_velocity, desired_rotation, rotation_smoothing * delta)
+	zombie_body.rotate_y(target_rotation_velocity * delta)
+
+	# === JUMP/LUNGE (CONTINUOUS) ===
+	# Map jump_action from 0.0-1.0 to min_jump_force-lunge_force
+	# Only jump if action is above small threshold and on floor
+	if jump_action > 0.15 and zombie_body.is_on_floor():
+		var jump_force = lerp(min_jump_force, lunge_force, jump_action)
+		zombie_body.velocity.y = jump_force
 
 	# === ATTACK ===
 	if attack_action > 0.5 and attack_cooldown <= 0.0:
@@ -281,6 +318,11 @@ func get_reward() -> float:
 		# Reward for coordinated attacks (multiple zombies near same player)
 		if _check_pack_coordination():
 			reward += reward_pack_coordination
+
+	# === DEATH PENALTY ===
+	# Penalty for dying - teaches evasion, cover usage, and avoiding player fire
+	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
+		reward += penalty_death
 
 	# Update position tracking for next step
 	last_position = zombie_body.global_position
@@ -398,6 +440,37 @@ func _check_pack_coordination() -> bool:
 			return true
 
 	return false
+
+
+## Checks if player is aiming their weapon at this zombie
+## Returns 1.0 if aiming, 0.0 if not
+func _is_player_aiming_at_zombie(player: Node3D) -> float:
+	# Get player's camera/head node to determine aim direction
+	var player_head = player.get_node_or_null("Head")
+	if not player_head:
+		return 0.0
+
+	var player_camera = player_head.get_node_or_null("Camera3D")
+	if not player_camera:
+		return 0.0
+
+	# Get direction from player camera to zombie
+	var to_zombie = (zombie_body.global_position - player_camera.global_position).normalized()
+
+	# Get player's forward direction (where camera is looking)
+	var player_forward = -player_camera.global_transform.basis.z
+
+	# Calculate dot product (1.0 = directly looking at, -1.0 = looking away)
+	var dot = player_forward.dot(to_zombie)
+
+	# Consider "aiming" if within ~30 degree cone (cos(30°) ≈ 0.866)
+	# Return smooth value for better learning (0.0 to 1.0)
+	if dot > 0.866:
+		return 1.0
+	elif dot > 0.5:  # Peripheral vision (30-60 degrees)
+		return (dot - 0.5) / 0.366  # Smooth gradient
+	else:
+		return 0.0
 
 
 ## Performs attack
