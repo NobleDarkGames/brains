@@ -17,6 +17,15 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var peripheral_raycast_height := 1.0  # Single height for side/rear rays (simple)
 @export var forward_ray_indices := [0, 1, 7]  # Which ray indices get multi-height (front 3 directions)
 @export var max_players_observed := 4  # Max number of players to track
+@export var upward_raycast_enabled := true  # Enable upward ceiling/platform detection
+@export var upward_raycast_height := 2.0    # Height to cast upward ray from (head level)
+@export var upward_raycast_distance := 8.0  # How far up to check for obstacles
+
+# Map bounds for spatial awareness (should match level size)
+@export var map_min_x := -150.0  # Minimum X coordinate of playable area
+@export var map_max_x := 150.0   # Maximum X coordinate of playable area
+@export var map_min_z := -150.0  # Minimum Z coordinate of playable area
+@export var map_max_z := 150.0   # Maximum Z coordinate of playable area
 
 # Action settings
 @export var max_speed := 6.5           # Maximum movement speed (can catch walking players, but not sprinting)
@@ -54,6 +63,10 @@ var hit_player_this_step := false
 var damage_taken_this_step := 0.0  # Track damage for reward calculation
 var target_rotation_velocity := 0.0  # For smooth rotation
 
+# Face node reference (for bite attack position)
+var zombie_face: Node3D = null
+var face_offset := Vector3.ZERO  # Cached local offset from body to face
+
 # Episode tracking
 var episode_number := 0
 var episode_reward := 0.0
@@ -77,6 +90,14 @@ func _ready():
 	# Initialize spawn time
 	spawn_time = Time.get_ticks_msec() / 1000.0
 
+	# Find and cache zombie face node position
+	zombie_face = zombie_body.get_node_or_null("ZombieFace")
+	if zombie_face:
+		face_offset = zombie_face.position  # Cache the local offset
+	else:
+		push_warning("ZombieFace node not found - using body center for distance calculations")
+		face_offset = Vector3.ZERO
+
 	# Connect to zombie's attack system
 	if zombie_body.has_signal("attack_hit"):
 		zombie_body.attack_hit.connect(_on_attack_hit)
@@ -84,6 +105,9 @@ func _ready():
 		zombie_body.fell_down.connect(_on_fell_down)
 	if zombie_body.has_signal("damage_taken"):
 		zombie_body.damage_taken.connect(_on_damage_taken)
+
+	# Connect to Danger Time events
+	DangerTimeManager.danger_time_ended.connect(_on_danger_time_ended)
 
 
 func _physics_process(delta):
@@ -131,6 +155,10 @@ func get_obs_space() -> Dictionary:
 	var peripheral_rays = (num_raycasts - forward_ray_indices.size()) * 1  # Single height
 	obs_size += forward_rays + peripheral_rays
 
+	# Upward raycast (ceiling/platform detection)
+	if upward_raycast_enabled:
+		obs_size += 1  # Single upward ray distance
+
 	# Pack coordination (if phase 5)
 	if training_phase >= 5:
 		obs_size += 6  # Nearest zombie: rel_pos(3) + distance(1) + is_attacking(1) + health(1)
@@ -152,10 +180,14 @@ func get_obs() -> Dictionary:
 	var vel = zombie_body.velocity
 	var rot = zombie_body.quaternion
 
+	# Normalize XZ position to -1 to 1 range based on map bounds (for spatial learning)
+	var norm_x = (pos.x - map_min_x) / (map_max_x - map_min_x) * 2.0 - 1.0
+	var norm_z = (pos.z - map_min_z) / (map_max_z - map_min_z) * 2.0 - 1.0
+
 	obs.append_array([
-		pos.x / 100.0,  # Normalize position
-		pos.y / 100.0,
-		pos.z / 100.0,
+		norm_x,  # Normalized X position (-1 to 1 across map)
+		pos.y / 100.0,  # Y position (height) - simple normalization
+		norm_z,  # Normalized Z position (-1 to 1 across map)
 		vel.x / max_speed,  # Normalize velocity
 		vel.y / max_speed,
 		vel.z / max_speed,
@@ -353,9 +385,10 @@ func get_reward() -> float:
 			# Calculate zombie's displacement since last step
 			var zombie_displacement = zombie_body.global_position - last_position
 
-			# Calculate direction to player
+			# Calculate direction to player from face position (encourages face-forward approach)
 			var nearest_player = players[0]
-			var direction_to_player = (nearest_player.global_position - zombie_body.global_position).normalized()
+			var face_position = _get_face_global_position()
+			var direction_to_player = (nearest_player.global_position - face_position).normalized()
 
 			# Project zombie's movement onto the direction toward player
 			# Positive = moved toward player, negative = moved away, zero = perpendicular/stationary
@@ -407,6 +440,16 @@ func _get_balance_factor() -> float:
 	return clamp(dot, 0.0, 1.0)
 
 
+## Gets the global position of the zombie's face (bite attack point)
+## Used for distance calculations in rewards to encourage face-forward orientation
+func _get_face_global_position() -> Vector3:
+	# If we have a face node, use its actual global position for accuracy
+	if zombie_face and is_instance_valid(zombie_face):
+		return zombie_face.global_position
+	# Fallback: calculate from cached offset
+	return zombie_body.global_position + zombie_body.global_transform.basis * face_offset
+
+
 ## Performs raycast observations for obstacle detection
 ## Uses detailed multi-height detection forward, simple single-height for periphery
 func _get_raycast_observations() -> Array:
@@ -453,6 +496,23 @@ func _get_raycast_observations() -> Array:
 			else:
 				results.append(1.0)  # No obstacle
 
+	# Upward raycast for ceiling/platform detection
+	if upward_raycast_enabled:
+		var start_pos = zombie_body.global_position + Vector3(0, upward_raycast_height, 0)
+		var up_direction = Vector3.UP
+		var query = PhysicsRayQueryParameters3D.create(
+			start_pos,
+			start_pos + up_direction * upward_raycast_distance
+		)
+		query.exclude = [zombie_body]
+
+		var result = space_state.intersect_ray(query)
+		if result:
+			var distance = start_pos.distance_to(result.position)
+			results.append(distance / upward_raycast_distance)  # Normalized 0-1
+		else:
+			results.append(1.0)  # No ceiling/obstacle above
+
 	return results
 
 
@@ -485,6 +545,23 @@ func _update_player_references():
 		return is_instance_valid(p) and p.is_in_group("players") and (not p.has_method("is_dead") or not p.is_dead())
 	)
 
+	# DANGER TIME: During danger time, zombies are aware of ALL players regardless of distance
+	if DangerTimeManager.get_is_danger_time():
+		# Sort by distance (closest first)
+		all_players.sort_custom(func(a, b):
+			return zombie_body.global_position.distance_to(a.global_position) < \
+				   zombie_body.global_position.distance_to(b.global_position)
+		)
+
+		# Add all players up to max_players_observed
+		for player in all_players:
+			if players.size() >= max_players_observed:
+				break
+			if not players.has(player):
+				players.append(player)
+		return  # Skip normal logic during danger time
+
+	# NORMAL TIME: Standard observation logic
 	# First priority: Add aggroed players (regardless of distance)
 	for aggroed_player in aggroed_players:
 		if players.size() < max_players_observed:
@@ -531,7 +608,8 @@ func _check_pack_coordination() -> bool:
 		return false
 
 	var nearest_player = players[0]
-	var my_distance = zombie_body.global_position.distance_to(nearest_player.global_position)
+	var face_position = _get_face_global_position()
+	var my_distance = face_position.distance_to(nearest_player.global_position)
 
 	# Check if another zombie is also close to the same player
 	for other in other_zombies:
@@ -598,6 +676,13 @@ func _on_damage_taken(amount: float, attacker: Node):
 		if not aggroed_players.has(attacker):
 			aggroed_players.append(attacker)
 			print("[ZombieAI] ", zombie_body.name, " aggroed on ", attacker.name)
+
+
+## Called when Danger Time ends - clear all player awareness
+func _on_danger_time_ended():
+	# Clear aggro list so zombies forget all players
+	aggroed_players.clear()
+	# Note: players list will be cleared on next _update_player_references() call
 
 
 ## Handle death and respawn in continuous training (Godot-side only, no GDRL reset)

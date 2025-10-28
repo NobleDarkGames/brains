@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
 [ext_resource type="Script" path="res://scripts/building/block_placer.gd" id="2_blockplacer"]
+[ext_resource type="Script" path="res://scripts/ui/danger_time_hud.gd" id="3_danger_hud"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
 properties/0/path = NodePath(".:position")
@@ -270,6 +271,48 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 0.8)
+
+[node name="DangerTimeHUD" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -150.0
+offset_top = 20.0
+offset_right = 150.0
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+script = ExtResource("3_danger_hud")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HUD/DangerTimeHUD"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -50.0
+offset_right = 150.0
+offset_bottom = 50.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="TimerLabel" type="Label" parent="HUD/DangerTimeHUD/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Next Event: 4:00"
+horizontal_alignment = 1
+
+[node name="WarningLabel" type="Label" parent="HUD/DangerTimeHUD/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.2, 0.1, 1)
+theme_override_font_sizes/font_size = 32
+text = "DANGER TIME!"
+horizontal_alignment = 1
+visible = false
 
 [node name="BlockPlacer" type="Node" parent="."]
 script = ExtResource("2_blockplacer")

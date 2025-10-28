@@ -35,6 +35,10 @@ var max_tracked_spawns := 5  # Remember last N spawn indices
 
 
 func _ready():
+	# Apply settings from GlobalGameState
+	num_zombies = GlobalGameState.num_zombies
+	training_phase = GlobalGameState.zombie_training_phase
+
 	# Detect player spawn points if auto-detect enabled
 	if auto_detect_player_spawns:
 		_detect_player_spawn_points()

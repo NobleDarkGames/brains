@@ -59,6 +59,12 @@ var recoil_time: float = 0.0
 func _ready() -> void:
 	add_to_group("players")
 
+	# Apply settings from GlobalGameState
+	max_health = GlobalGameState.player_health
+	health = max_health
+	damage_per_shot = GlobalGameState.weapon_damage
+	fire_rate = GlobalGameState.fire_rate
+
 	# Store spawn point
 	spawn_position = global_position
 	spawn_rotation = rotation

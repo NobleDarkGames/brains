@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://crvuc66310ojo" path="res://scripts/environment/agent_monitor.gd" id="6_monitor"]
 [ext_resource type="Script" uid="uid://e6824rt6sxb2" path="res://scripts/ui/reward_tracker.gd" id="7_tracker"]
 [ext_resource type="Script" uid="uid://c8k3m5n2qar1s" path="res://scripts/ui/reward_graph.gd" id="8_graph"]
+[ext_resource type="Script" path="res://scripts/environment/danger_time_visuals.gd" id="9_danger_visuals"]
 
 [sub_resource type="Environment" id="Environment_game"]
 background_mode = 1
@@ -242,6 +243,10 @@ directional_shadow_split_2 = 0.3
 directional_shadow_split_3 = 0.6
 directional_shadow_blend_splits = true
 directional_shadow_max_distance = 150.0
+
+[node name="DangerTimeVisuals" type="Node" parent="."]
+script = ExtResource("9_danger_visuals")
+directional_light_path = NodePath("../DirectionalLight3D")
 
 [node name="Floor" type="StaticBody3D" parent="."]
 

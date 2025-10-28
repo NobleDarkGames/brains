@@ -29,5 +29,10 @@ func _on_join_game_button_pressed():
 	get_tree().change_scene_to_file("res://scenes/game/multiplayer_fps_game.tscn")
 
 
+func _on_settings_button_pressed():
+	# Open settings menu
+	get_tree().change_scene_to_file("res://scenes/ui/settings_menu.tscn")
+
+
 func _on_quit_button_pressed():
 	get_tree().quit()
