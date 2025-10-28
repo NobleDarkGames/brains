@@ -62,22 +62,15 @@ func register_agent(agent) -> void:
 	print("[RewardTracker] Registered agent: ", agent.get_parent().name)
 
 
-## Handle agent episode end
+## Handle agent episode end (NOTE: Not used in continuous training mode)
+## Continuous training uses time-based sampling from debug_sync.gd instead
 func _on_agent_episode_ended(episode_reward: float, episode_number: int, agent) -> void:
-	print("[RewardTracker] Agent episode ended: reward=", episode_reward, " episode=", episode_number)
-
-	# Store reward for this agent
-	episode_rewards.append(episode_reward)
-	agent_episode_ends[agent] = true
-
-	print("[RewardTracker] Episodes completed: ", agent_episode_ends.size(), "/", total_agents)
-
-	# Check if all agents have completed their episode
-	if agent_episode_ends.size() >= total_agents:
-		_complete_episode(episode_number)
+	# This is only called during initial GDRL handshake (episode 0)
+	# Continuous training bypasses episode boundaries
+	pass
 
 
-## Complete episode and emit mean reward
+## Complete episode and emit mean reward (NOTE: Called directly by debug_sync for time-based samples)
 func _complete_episode(episode_number: int) -> void:
 	if episode_rewards.size() == 0:
 		return
@@ -90,10 +83,9 @@ func _complete_episode(episode_number: int) -> void:
 
 	# Emit signal with aggregated data
 	current_episode = episode_number
-	print("[RewardTracker] Episode ", current_episode, " completed. Mean reward: ", mean_reward)
 	episode_completed.emit(mean_reward, current_episode)
 
-	# Reset for next episode
+	# Reset for next sample
 	episode_rewards.clear()
 	agent_episode_ends.clear()
 

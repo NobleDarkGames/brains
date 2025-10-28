@@ -3,6 +3,14 @@ extends "res://addons/godot_rl_agents/sync.gd"
 
 var initial_reset_done := false  # Track if we've completed the initial handshake reset
 
+# Reward tracking for continuous training (no episode boundaries)
+var reward_sample_interval := 10.0  # Sample rewards every 10 seconds
+var time_since_sample := 0.0
+var sample_count := 0
+var accumulated_rewards: Array[float] = []
+var debug_frame_count := 0
+var debug_printed_first_call := false
+
 func _ready():
 	print("=== DEBUG: Sync._ready() START ===")
 	print("Waiting one frame to ensure all nodes are ready...")
@@ -97,3 +105,82 @@ func _reset_agents(agents = all_agents):
 	else:
 		print("[SYNC] Ignoring episode reset - agents reset individually on death")
 		# Don't call super - skip the reset but let training continue
+
+
+## Override _training_process to sample rewards periodically
+func _training_process():
+	super._training_process()
+
+	# Debug: Print first call only once
+	if not debug_printed_first_call:
+		print("[SYNC DEBUG] First call to _training_process. connected=", connected, " agents_training=", agents_training.size())
+		debug_printed_first_call = true
+
+	# Track time and sample rewards periodically
+	if connected and agents_training.size() > 0:
+		# Use physics delta time since _training_process is called in _physics_process
+		var delta = 1.0 / Engine.physics_ticks_per_second
+		time_since_sample += delta
+		debug_frame_count += 1
+
+		# Show progress every 120 frames (2 seconds at 60fps)
+		if debug_frame_count % 120 == 0:
+			print("[SYNC DEBUG] Training active. Time since last sample: %.1fs / %.1fs" % [time_since_sample, reward_sample_interval])
+
+		if time_since_sample >= reward_sample_interval:
+			print("[SYNC DEBUG] Sampling rewards now! time=%.1fs" % time_since_sample)
+			_sample_rewards()
+			time_since_sample = 0.0
+			debug_frame_count = 0
+	else:
+		# Debug why we're not accumulating time
+		if debug_frame_count % 120 == 0:
+			print("[SYNC DEBUG] NOT accumulating time. connected=", connected, " agents=", agents_training.size())
+
+
+## Sample current rewards from all agents
+func _sample_rewards() -> void:
+	if agents_training.size() == 0:
+		print("[SYNC ERROR] No training agents to sample!")
+		return
+
+	var total_reward := 0.0
+	var agent_count := 0
+	var valid_agents := 0
+
+	for agent in agents_training:
+		if not is_instance_valid(agent):
+			continue
+
+		# Access episode_reward from ZombieAIController (accumulated over agent's lifetime)
+		# GDRL zeros agent.reward after each step, so we need the accumulated value
+		var agent_reward: float = agent.episode_reward if "episode_reward" in agent else 0.0
+		var agent_name: String = agent.get_parent().name if agent.get_parent() else "Unknown"
+
+		if agent_reward != 0.0:  # Only log non-zero rewards to reduce spam
+			print("[SYNC DEBUG] Agent ", agent_name, " episode_reward=", agent_reward)
+
+		total_reward += agent_reward
+		agent_count += 1
+		if agent_reward != 0.0:
+			valid_agents += 1
+
+	if agent_count > 0:
+		var mean_reward := total_reward / agent_count
+		sample_count += 1
+
+		print("[SYNC] Sample #", sample_count, ": mean=%.3f from %d agents (%d non-zero)" % [mean_reward, agent_count, valid_agents])
+
+		# Emit to reward tracker
+		var reward_tracker = get_node_or_null("/root/MultiplayerFPSGame/RewardTracker")
+		if reward_tracker:
+			if reward_tracker.has_signal("episode_completed"):
+				# Use sample_count as pseudo-episode number
+				reward_tracker.emit_signal("episode_completed", mean_reward, sample_count)
+				print("[SYNC] ✓ Signal emitted to RewardTracker")
+			else:
+				print("[SYNC ERROR] RewardTracker missing 'episode_completed' signal!")
+		else:
+			print("[SYNC ERROR] RewardTracker not found at /root/MultiplayerFPSGame/RewardTracker")
+	else:
+		print("[SYNC ERROR] No valid agents found for sampling!")

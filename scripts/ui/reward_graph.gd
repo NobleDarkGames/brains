@@ -52,7 +52,7 @@ func _draw() -> void:
 
 ## Add new reward data point
 func add_reward(reward: float, episode: int) -> void:
-	print("[RewardGraph] Adding data point: Episode ", episode, " Reward: ", reward)
+	print("[RewardGraph] Adding data point: Sample ", episode, " Reward: ", reward)
 	reward_data.append(reward)
 	episode_count = episode
 
@@ -138,7 +138,7 @@ func _draw_data() -> void:
 ## Draw axis labels
 func _draw_labels() -> void:
 	# Title
-	var title := "Mean Episode Reward"
+	var title := "Mean Agent Reward (10s samples)"
 	var title_pos := Vector2(graph_rect.position.x, 20)
 	draw_string(ThemeDB.fallback_font, title_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, text_color)
 
@@ -149,8 +149,8 @@ func _draw_labels() -> void:
 		var y := graph_rect.end.y - (graph_rect.size.y * i / 4.0)
 		draw_string(ThemeDB.fallback_font, Vector2(5, y + 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, text_color)
 
-	# X-axis label (episode count)
-	var episode_label := "Episodes: %d" % episode_count
+	# X-axis label (sample count)
+	var episode_label := "Samples: %d" % episode_count
 	var label_pos := Vector2(graph_rect.position.x, graph_rect.end.y + 20)
 	draw_string(ThemeDB.fallback_font, label_pos, episode_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, text_color)
 
