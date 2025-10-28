@@ -19,19 +19,14 @@ var spawned_zombies := []
 
 
 func _ready():
-	print("=== ZombieSpawner._ready() called ===")
 	if spawn_on_ready:
 		spawn_all_zombies()
 
 
 ## Spawn all zombies at random positions
 func spawn_all_zombies():
-	print("Spawning ", num_zombies, " zombies for training...")
-
 	for i in range(num_zombies):
 		spawn_zombie(i)
-
-	print("Spawned ", spawned_zombies.size(), " zombies successfully")
 
 
 ## Spawn a single zombie
@@ -71,10 +66,6 @@ func spawn_zombie(index: int = -1) -> Node3D:
 	# Add to scene (this triggers _ready() which adds to AGENT group)
 	add_child(zombie)
 	spawned_zombies.append(zombie)
-
-	# Debug output AFTER adding to tree so _ready() has been called
-	if ai_controller:
-		print("Zombie ", index, " spawned - AIController control_mode: ", ai_controller.control_mode, ", in AGENT group: ", ai_controller.is_in_group("AGENT"))
 
 	# Connect to death signal for respawning
 	if zombie.has_signal("died"):

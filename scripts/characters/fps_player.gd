@@ -51,6 +51,8 @@ var recoil_time: float = 0.0
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
 @onready var crosshair: Control = $HUD/Crosshair
 @onready var block_placer: Node = get_node_or_null("BlockPlacer")
+@onready var health_fill: ColorRect = $HUD/HealthBar/HealthFill
+@onready var health_text: Label = $HUD/HealthBar/HealthText
 
 
 func _ready() -> void:
@@ -70,6 +72,10 @@ func _ready() -> void:
 	# Capture mouse for FPS controls
 	if is_multiplayer_authority():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	# Connect health signal and initialize health bar
+	health_changed.connect(_on_health_changed)
+	_update_health_bar()
 
 
 func _enter_tree() -> void:
@@ -184,22 +190,11 @@ func shoot() -> void:
 	# Explicitly set to detect all layers
 	query.collision_mask = 0xFFFFFFFF
 
-	print("[SHOOT] Firing raycast from ", camera_pos, " forward direction ", camera_forward)
-
 	var result := space_state.intersect_ray(query)
 
 	if result:
 		var hit_object: Node3D = result.collider
-		var distance: float = result.position.distance_to(camera_pos)
 		var hit_pos: Vector3 = result.position
-		print("[SHOOT] Hit object: ", hit_object.name, " (", hit_object.get_class(), ") at distance: ", distance)
-		print("[SHOOT] Hit position: ", hit_pos)
-		print("[SHOOT] Is in zombies group: ", hit_object.is_in_group("zombies"))
-		print("[SHOOT] Has take_damage_rpc: ", hit_object.has_method("take_damage_rpc"))
-
-		# Check collision layer info
-		if hit_object is CollisionObject3D:
-			print("[SHOOT] Collision layer: ", hit_object.collision_layer, " mask: ", hit_object.collision_mask)
 
 		# Show impact marker at hit location
 		_show_impact_marker(hit_pos, hit_object.is_in_group("zombies"))
@@ -207,15 +202,10 @@ func shoot() -> void:
 		# Damage zombies via RPC
 		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage_rpc"):
 			var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-			print("[SHOOT] HIT! Dealing ", damage_per_shot, " damage at ", distance, " meters")
 			hit_object.rpc("take_damage_rpc", damage_per_shot, my_id)
 
 			# Visual feedback: brief color flash on hit
 			_show_hit_effect(hit_object)
-		else:
-			print("[SHOOT] Hit ", hit_object.name, " but not a valid zombie target")
-	else:
-		print("[SHOOT] Raycast hit nothing")
 
 
 ## Apply damage to this player
@@ -248,8 +238,6 @@ func die() -> void:
 	can_move = false
 	died.emit()
 
-	print("Player ", name, " died!")
-
 	# Respawn after delay
 	await get_tree().create_timer(respawn_delay).timeout
 	respawn()
@@ -267,8 +255,6 @@ func respawn() -> void:
 
 	health_changed.emit(health)
 	respawned.emit()
-
-	print("Player ", name, " respawned!")
 
 
 ## Get current health value
@@ -359,6 +345,35 @@ func _flash_crosshair() -> void:
 			await get_tree().create_timer(0.05).timeout
 			if is_instance_valid(child):
 				child.color = Color(1, 1, 1, 0.8)
+
+
+## Update health bar UI
+func _update_health_bar() -> void:
+	if not health_fill or not health_text:
+		return
+
+	# Calculate health percentage
+	var health_percent := health / max_health
+
+	# Update fill bar width
+	var bar_width := 244.0  # 250 - 6 (3px margin on each side)
+	health_fill.offset_right = -3.0 + (bar_width * (1.0 - health_percent))
+
+	# Update text
+	health_text.text = "%d / %d" % [int(health), int(max_health)]
+
+	# Change color based on health percentage
+	if health_percent > 0.6:
+		health_fill.color = Color(0.8, 0.2, 0.2, 1)  # Red
+	elif health_percent > 0.3:
+		health_fill.color = Color(0.9, 0.6, 0.2, 1)  # Orange
+	else:
+		health_fill.color = Color(0.9, 0.9, 0.2, 1)  # Yellow
+
+
+## Handle health change signal
+func _on_health_changed(new_health: float) -> void:
+	_update_health_bar()
 
 
 ## Show visual impact marker at hit location

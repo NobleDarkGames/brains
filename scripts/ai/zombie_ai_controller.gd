@@ -4,6 +4,8 @@ extends AIController3D
 
 class_name ZombieAIController
 
+signal episode_ended(episode_reward: float, episode_number: int)
+
 # Training phase (affects observations and rewards)
 @export var training_phase := 1  # 1=locomotion, 2=navigation, 3=pursuit, 4=combat, 5=pack
 
@@ -46,6 +48,10 @@ var hit_player_this_step := false
 var damage_taken_this_step := 0.0  # Track damage for reward calculation
 var target_rotation_velocity := 0.0  # For smooth rotation
 
+# Episode tracking
+var episode_number := 0
+var episode_reward := 0.0
+
 # Cached references
 var players := []
 var other_zombies := []
@@ -73,8 +79,6 @@ func _physics_process(delta):
 
 	# Check if we need to reset
 	if needs_reset:
-		var zombie_name = zombie_body.name if zombie_body else "Unknown"
-		print("[NEEDS_RESET] Zombie ", zombie_name, " needs_reset triggered")
 		reset()
 
 	# Update done status
@@ -82,7 +86,6 @@ func _physics_process(delta):
 	done = _check_if_done()
 	if done and not old_done:
 		var zombie_name = zombie_body.name if zombie_body else "Unknown"
-		print("[DONE] Zombie ", zombie_name, " done flag set to true")
 
 	# Update attack cooldown
 	if attack_cooldown > 0:
@@ -340,6 +343,9 @@ func get_reward() -> float:
 	# Update position tracking for next step
 	last_position = zombie_body.global_position
 
+	# Track episode reward
+	episode_reward += reward
+
 	return reward
 
 
@@ -523,11 +529,13 @@ func _check_if_done() -> bool:
 
 ## Reset episode (overrides AIController3D.reset())
 func reset():
-	# Debug: Print what triggered this reset
-	var zombie_name = zombie_body.name if zombie_body else "Unknown"
-	var is_dead = zombie_body.is_dead() if zombie_body and zombie_body.has_method("is_dead") else false
-	var pos_y = zombie_body.global_position.y if zombie_body else 0.0
-	print("[RESET] Zombie ", zombie_name, " resetting - Dead: ", is_dead, " Y-pos: ", pos_y, " done=", done)
+	# Emit episode ended signal before reset (skip episode 0 - it's just GDRL handshake)
+	if episode_number > 0:
+		var zombie_name = zombie_body.name if zombie_body else "Unknown"
+		print("[AI Controller] ", zombie_name, " episode ", episode_number, " ended. Reward: ", episode_reward)
+		episode_ended.emit(episode_reward, episode_number)
+
+	episode_number += 1
 
 	super.reset()  # Call base class reset
 
@@ -536,6 +544,7 @@ func reset():
 	fell_down = false
 	hit_player_this_step = false
 	damage_taken_this_step = 0.0
+	episode_reward = 0.0  # Reset episode reward
 
 	# Reset zombie position and state (respawn)
 	if zombie_body and zombie_body.has_method("reset"):

@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://b8h3m5n2p9q1r"]
+[gd_scene load_steps=11 format=3 uid="uid://b8h3m5n2p9q1r"]
 
 [ext_resource type="Script" path="res://scripts/characters/zombie.gd" id="1_zombie_script"]
 [ext_resource type="Script" path="res://scripts/ai/zombie_ai_controller.gd" id="2_ai_script"]
@@ -22,7 +22,17 @@ radius = 0.8
 height = 3.0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-albedo_color = Color(0.2, 0.8, 0.2, 1)
+albedo_color = Color(0.25, 0.75, 0.3, 1)
+metallic = 0.0
+roughness = 0.7
+rim_enabled = true
+rim = 0.5
+rim_tint = 0.4
+ao_enabled = true
+ao_light_affect = 0.5
+emission_enabled = true
+emission = Color(0.1, 0.3, 0.15, 1)
+emission_energy_multiplier = 0.15
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_1"]
 material = SubResource("StandardMaterial3D_1")
@@ -31,6 +41,30 @@ height = 2.5
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_1"]
 radius = 2.0
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_healthbar"]
+viewport_path = NodePath("HealthBarPivot/Sprite3D/SubViewport")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_healthbar"]
+resource_local_to_scene = true
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("ViewportTexture_healthbar")
+texture_filter = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.15, 0.15, 0.15, 0.9)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fill"]
+bg_color = Color(0.3, 0.8, 0.3, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
 
 [node name="Zombie" type="CharacterBody3D" groups=["zombies"]]
 script = ExtResource("1_zombie_script")
@@ -57,3 +91,24 @@ control_mode = 0
 replication_interval = 0.05
 delta_interval = 0.1
 replication_config = SubResource("SceneReplicationConfig_zombie")
+
+[node name="HealthBarPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+
+[node name="Sprite3D" type="Sprite3D" parent="HealthBarPivot"]
+billboard = 1
+texture_filter = 0
+texture = SubResource("ViewportTexture_healthbar")
+pixel_size = 0.0025
+
+[node name="SubViewport" type="SubViewport" parent="HealthBarPivot/Sprite3D"]
+transparent_bg = true
+size = Vector2i(200, 20)
+
+[node name="ProgressBar" type="ProgressBar" parent="HealthBarPivot/Sprite3D/SubViewport"]
+offset_right = 200.0
+offset_bottom = 20.0
+theme_override_styles/background = SubResource("StyleBoxFlat_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_fill")
+value = 100.0
+show_percentage = false

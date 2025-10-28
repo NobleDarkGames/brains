@@ -8,6 +8,7 @@ signal attack_hit
 signal fell_down
 signal died
 signal damage_taken(amount: float)
+signal health_changed(new_health: float)
 
 # Stats
 @export var max_health := 100.0
@@ -36,6 +37,7 @@ var spawn_rotation := Vector3.ZERO
 @onready var mesh_instance: MeshInstance3D = $MeshInstance3D
 @onready var attack_area: Area3D = $AttackArea
 @onready var ai_controller: ZombieAIController = $AIController
+@onready var health_bar: ProgressBar = $HealthBarPivot/Sprite3D/SubViewport/ProgressBar
 
 
 func _ready():
@@ -46,6 +48,10 @@ func _ready():
 	# Setup attack area
 	if attack_area:
 		attack_area.body_entered.connect(_on_attack_area_body_entered)
+
+	# Connect health signal and initialize health bar
+	health_changed.connect(_on_health_changed)
+	_update_health_bar()
 
 
 func _physics_process(delta):
@@ -101,31 +107,23 @@ func _hit_player(player):
 
 ## Take damage (local)
 func take_damage(amount: float):
-	print("[ZOMBIE DAMAGE] ", name, " taking ", amount, " damage. Health before: ", health)
 	health -= amount
 	health = max(0, health)
-	print("[ZOMBIE DAMAGE] ", name, " health after: ", health)
 
-	# Emit signal for AI controller to track damage
+	# Emit signals for AI controller and health bar
 	damage_taken.emit(amount)
+	health_changed.emit(health)
 
 	if health <= 0:
-		print("[ZOMBIE DAMAGE] ", name, " died!")
 		die()
 
 
 ## Take damage (networked RPC)
 @rpc("any_peer", "call_local", "reliable")
 func take_damage_rpc(amount: float, from_peer: int):
-	print("[ZOMBIE RPC] ", name, " received take_damage_rpc: ", amount, " from peer: ", from_peer)
-	print("[ZOMBIE RPC] Is server: ", multiplayer.is_server(), " Has peer: ", multiplayer.has_multiplayer_peer())
-
 	# Server/authority validates and applies damage
 	if multiplayer.is_server() or not multiplayer.has_multiplayer_peer():
-		print("[ZOMBIE RPC] ", name, " applying damage")
 		take_damage(amount)
-	else:
-		print("[ZOMBIE RPC] ", name, " NOT applying damage (not server)")
 
 
 ## Die
@@ -164,6 +162,7 @@ func reset():
 	health = max_health
 	is_attacking_flag = false
 	upright = true
+	health_changed.emit(health)
 
 
 ## Reset with random spawn position (for training variety)
@@ -181,6 +180,33 @@ func reset_random(spawn_area_radius: float = 10.0):
 	health = max_health
 	is_attacking_flag = false
 	upright = true
+	health_changed.emit(health)
+
+
+## Update health bar UI
+func _update_health_bar() -> void:
+	if not health_bar:
+		return
+
+	# Update progress bar value (0-100)
+	health_bar.value = (health / max_health) * 100.0
+
+	# Change color based on health percentage
+	var health_percent := health / max_health
+	var fill_style: StyleBoxFlat = health_bar.get_theme_stylebox("fill")
+
+	if fill_style:
+		if health_percent > 0.6:
+			fill_style.bg_color = Color(0.3, 0.8, 0.3, 1)  # Green
+		elif health_percent > 0.3:
+			fill_style.bg_color = Color(0.9, 0.7, 0.2, 1)  # Orange
+		else:
+			fill_style.bg_color = Color(0.9, 0.2, 0.2, 1)  # Red
+
+
+## Handle health change signal
+func _on_health_changed(new_health: float) -> void:
+	_update_health_bar()
 
 
 ## Called when something enters attack area

@@ -40,15 +40,12 @@ func _ready():
 	# Handle different game modes
 	if GlobalGameState.is_solo_mode:
 		# Single-player mode - spawn local player without multiplayer
-		print("Starting solo mode")
 		spawn_player(1)  # Use peer_id 1 for solo player
 	elif GlobalGameState.is_host:
 		# Start as multiplayer host
-		print("Starting as host")
 		start_server(GlobalGameState.server_port)
 	elif not GlobalGameState.is_solo_mode:
 		# Join as client
-		print("Joining server at ", GlobalGameState.server_address)
 		connect_to_server(GlobalGameState.server_address, GlobalGameState.server_port)
 
 
@@ -62,7 +59,6 @@ func start_server(port: int = default_port):
 		return false
 
 	multiplayer.multiplayer_peer = peer
-	print("Server started on port ", port)
 	server_started.emit()
 
 	# Spawn player for host
@@ -81,7 +77,6 @@ func connect_to_server(address: String = "127.0.0.1", port: int = default_port):
 		return false
 
 	multiplayer.multiplayer_peer = peer
-	print("Connecting to ", address, ":", port)
 
 	return true
 
@@ -109,8 +104,6 @@ func spawn_player(peer_id: int):
 	add_child(player)
 	players[peer_id] = player
 
-	print("Spawned player ", peer_id, " at ", spawn_pos)
-
 
 ## Get next spawn position
 func get_spawn_position() -> Vector3:
@@ -131,12 +124,9 @@ func remove_player(peer_id: int):
 	player.queue_free()
 	players.erase(peer_id)
 
-	print("Removed player ", peer_id)
-
 
 ## Called when a peer connects
 func _on_peer_connected(peer_id: int):
-	print("Peer connected: ", peer_id)
 	player_connected.emit(peer_id)
 
 	# Server spawns player for new peer
@@ -146,7 +136,6 @@ func _on_peer_connected(peer_id: int):
 
 ## Called when a peer disconnects
 func _on_peer_disconnected(peer_id: int):
-	print("Peer disconnected: ", peer_id)
 	player_disconnected.emit(peer_id)
 
 	# Remove player
@@ -155,7 +144,6 @@ func _on_peer_disconnected(peer_id: int):
 
 ## Called when client successfully connects to server
 func _on_connected_to_server():
-	print("Connected to server!")
 	client_connected.emit()
 
 	# Spawn player for ourselves
