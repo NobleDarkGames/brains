@@ -735,7 +735,6 @@ player_scene = ExtResource("2_fps_player")
 script = ExtResource("4_spawner")
 zombie_scene = ExtResource("1_zombie")
 num_zombies = 20
-spawn_radius = 70.0
 training_phase = 3
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ZombieSpawner"]

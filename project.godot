@@ -25,7 +25,6 @@ GlobalGameState="*res://scripts/global_game_state.gd"
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/size/mode=3
-window/size/resizable=true
 window/vsync/vsync_mode=0
 
 [editor_plugins]
@@ -82,7 +81,6 @@ place_block={
 
 [rendering]
 
-renderer/rendering_method="forward_plus"
 textures/canvas_textures/default_texture_filter=3
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1
