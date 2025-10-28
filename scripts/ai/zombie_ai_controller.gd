@@ -41,13 +41,17 @@ signal episode_ended(episode_reward: float, episode_number: int)
 
 # Reward tuning
 @export var reward_move_toward_player := 0.5    # Reward per meter closer to player
-@export var reward_attack_hit := 10.0           # Reward for successful attack
+@export var reward_attack_hit := 20.0           # Reward for successful attack (HIGH - encourages aggression)
 @export var reward_maintain_balance := 0.1      # Reward for staying upright per step
+@export var reward_close_proximity := 0.3       # Reward for being close to player without attacking (encourages positioning)
+@export var reward_evasion := 2.0               # Reward for dodging while in close range
 @export var penalty_fall := -5.0                # Penalty for falling
 @export var penalty_stuck := -0.2               # Penalty for not moving
 @export var penalty_airborne := -0.15           # Penalty for being in air (discourages spam jumping)
 @export var penalty_energy_cost := 0.2          # Energy cost per step at max speed (encourages slow wandering, fast chase only when worthwhile)
-@export var penalty_damage_taken := 0.4         # Penalty per point of damage taken (teaches cover-seeking and evasion)
+@export var penalty_melee_damage := 0.3         # Penalty per damage from melee (LOW - trading blows is profitable)
+@export var penalty_ranged_damage := 1.5        # Penalty per damage from ranged (HIGH - avoid getting shot)
+@export var melee_range_threshold := 3.5        # Distance threshold to classify damage as melee vs ranged
 @export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
 
 # Episode management (for real-time training)
@@ -61,6 +65,10 @@ var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
 var damage_taken_this_step := 0.0  # Track damage for reward calculation
+var melee_damage_this_step := 0.0   # Damage from melee attacks
+var ranged_damage_this_step := 0.0  # Damage from ranged attacks
+var was_aimed_at_last_step := false  # Was player aiming at us last step?
+var took_damage_this_step := false   # Did we take damage this step?
 var target_rotation_velocity := 0.0  # For smooth rotation
 
 # Face node reference (for bite attack position)
@@ -410,12 +418,47 @@ func get_reward() -> float:
 		if _check_pack_coordination():
 			reward += reward_pack_coordination
 
-	# === DAMAGE PENALTY ===
-	# Penalty for taking damage - teaches evasion, cover usage, and risk assessment
-	# Provides immediate feedback (not just at death) for better learning
-	if damage_taken_this_step > 0:
-		reward += -damage_taken_this_step * penalty_damage_taken
-		damage_taken_this_step = 0.0  # Reset for next step
+	# === CLOSE PROXIMITY REWARD ===
+	# Reward for staying close to players (encourages engagement even without attacking)
+	if training_phase >= 3 and players.size() > 0:
+		var nearest_player = players[0]
+		var face_position = _get_face_global_position()
+		var distance = face_position.distance_to(nearest_player.global_position)
+		if distance <= attack_range * 2.0:  # Within 2x attack range
+			reward += reward_close_proximity
+
+	# === EVASION REWARD ===
+	# Reward for dodging: was aimed at last step but didn't take damage
+	# Teaches zombies to juke and dodge when player is attacking
+	if was_aimed_at_last_step and not took_damage_this_step:
+		# Check if still in close range (confirms we were in danger)
+		if players.size() > 0:
+			var nearest_player = players[0]
+			var distance = zombie_body.global_position.distance_to(nearest_player.global_position)
+			if distance <= melee_range_threshold * 2.0:
+				reward += reward_evasion
+
+	# === DIFFERENTIATED DAMAGE PENALTIES ===
+	# Melee damage: small penalty (trading blows is profitable if you hit them)
+	# Ranged damage: larger penalty (teaches cover usage and evasion)
+	if melee_damage_this_step > 0:
+		reward += -melee_damage_this_step * penalty_melee_damage
+		melee_damage_this_step = 0.0  # Reset for next step
+
+	if ranged_damage_this_step > 0:
+		reward += -ranged_damage_this_step * penalty_ranged_damage
+		ranged_damage_this_step = 0.0  # Reset for next step
+
+	# === TRACK AIMED STATE FOR NEXT STEP ===
+	# Store if player is currently aiming at us for evasion reward next frame
+	was_aimed_at_last_step = false
+	if players.size() > 0:
+		var nearest_player = players[0]
+		was_aimed_at_last_step = _is_player_aiming_at_zombie(nearest_player) > 0.5
+
+	# Reset tracking variables
+	damage_taken_this_step = 0.0
+	took_damage_this_step = false
 
 	# Update position tracking for next step
 	last_position = zombie_body.global_position
@@ -670,12 +713,25 @@ func _on_fell_down():
 ## Called when zombie takes damage
 func _on_damage_taken(amount: float, attacker: Node):
 	damage_taken_this_step += amount
+	took_damage_this_step = true
 
-	# Add attacker to aggro list if not already present
-	if attacker and attacker.is_in_group("players"):
-		if not aggroed_players.has(attacker):
-			aggroed_players.append(attacker)
-			print("[ZombieAI] ", zombie_body.name, " aggroed on ", attacker.name)
+	# Determine if damage is from melee or ranged based on distance to attacker
+	if attacker and is_instance_valid(attacker):
+		var distance_to_attacker = zombie_body.global_position.distance_to(attacker.global_position)
+
+		if distance_to_attacker <= melee_range_threshold:
+			melee_damage_this_step += amount
+		else:
+			ranged_damage_this_step += amount
+
+		# Add attacker to aggro list if not already present
+		if attacker.is_in_group("players"):
+			if not aggroed_players.has(attacker):
+				aggroed_players.append(attacker)
+				print("[ZombieAI] ", zombie_body.name, " aggroed on ", attacker.name)
+	else:
+		# Unknown damage source (falling, environmental, etc.) - treat as general damage
+		ranged_damage_this_step += amount
 
 
 ## Called when Danger Time ends - clear all player awareness
@@ -703,6 +759,10 @@ func _handle_death_and_respawn() -> void:
 	fell_down = false
 	hit_player_this_step = false
 	damage_taken_this_step = 0.0
+	melee_damage_this_step = 0.0
+	ranged_damage_this_step = 0.0
+	was_aimed_at_last_step = false
+	took_damage_this_step = false
 	aggroed_players.clear()  # Clear aggro on respawn
 
 	# Get new random spawn position from spawner
@@ -758,6 +818,10 @@ func reset():
 	fell_down = false
 	hit_player_this_step = false
 	damage_taken_this_step = 0.0
+	melee_damage_this_step = 0.0
+	ranged_damage_this_step = 0.0
+	was_aimed_at_last_step = false
+	took_damage_this_step = false
 	episode_reward = 0.0  # Reset episode reward
 	aggroed_players.clear()  # Clear aggro on reset
 
