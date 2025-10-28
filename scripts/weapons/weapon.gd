@@ -7,7 +7,7 @@ class_name Weapon
 signal shot_fired
 signal target_hit(target: Node3D, hit_position: Vector3)
 
-@export var weapon_data: Resource  # Should be WeaponResource
+@export var weapon_data: WeaponResource
 
 var _shot_cooldown: float = 0.0
 var _recoil_time: float = 0.0
@@ -17,7 +17,7 @@ var _is_equipped: bool = false
 
 
 func _ready() -> void:
-	if weapon_data:
+	if weapon_data and weapon_data is WeaponResource:
 		position = weapon_data.weapon_position
 		_base_position = weapon_data.weapon_position
 

@@ -31,7 +31,7 @@ signal respawned
 @export var current_weapon_resource: Resource = null
 
 # Feature flag: when true, uses new weapon system; when false, uses legacy shoot() code
-@export var use_weapon_system: bool = false
+@export var use_weapon_system: bool = true
 
 # State variables
 var health: float = max_health
@@ -54,6 +54,7 @@ var recoil_time: float = 0.0
 @onready var head: Node3D = $Head
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
 @onready var weapon_script: Weapon = null  # Will be set if weapon has Weapon script
+@onready var weapon_manager: WeaponManager = get_node_or_null("WeaponManager")  # Optional for multi-weapon support
 @onready var crosshair: Control = $HUD/Crosshair
 @onready var block_placer: Node = get_node_or_null("BlockPlacer")
 @onready var health_fill: ColorRect = $HUD/HealthBar/HealthFill
@@ -77,7 +78,7 @@ func _ready() -> void:
 	if weapon:
 		weapon_base_position = weapon.position
 
-	# Check if weapon has a script (new weapon system)
+	# Check if weapon has a script (new weapon system - single weapon mode)
 	if weapon and weapon.get_script():
 		if weapon is Weapon:
 			weapon_script = weapon
@@ -86,6 +87,19 @@ func _ready() -> void:
 				weapon_script.set_player_reference(self)
 			# Connect weapon signals
 			_connect_weapon_signals()
+
+	# Initialize WeaponManager if available (multi-weapon mode)
+	if weapon_manager:
+		weapon_manager.camera = camera
+		# Weapons should be children of Camera3D (or Head/Camera3D)
+		weapon_manager.weapon_parent = camera
+		# Connect WeaponManager signals
+		weapon_manager.weapon_switched.connect(_on_weapon_switched)
+		weapon_manager.weapon_shot.connect(_on_weapon_shot)
+		# Rediscover weapons now that weapon_parent is set
+		weapon_manager.call_deferred("_discover_weapons")
+		# Equip first weapon after discovery
+		weapon_manager.call_deferred("equip_weapon", 0)
 
 	# Load stats from weapon resource if available
 	_load_weapon_stats()
@@ -151,6 +165,23 @@ func _physics_process(delta: float) -> void:
 		shoot()
 		shot_cooldown = fire_rate
 
+	# Weapon switching (only if WeaponManager is available)
+	if weapon_manager and use_weapon_system:
+		# Number keys for direct weapon selection
+		if Input.is_action_just_pressed("weapon_1"):
+			weapon_manager.equip_weapon(0)
+		elif Input.is_action_just_pressed("weapon_2"):
+			weapon_manager.equip_weapon(1)
+		elif Input.is_action_just_pressed("weapon_3"):
+			weapon_manager.equip_weapon(2)
+		elif Input.is_action_just_pressed("weapon_4"):
+			weapon_manager.equip_weapon(3)
+		# Mouse wheel for cycling weapons
+		elif Input.is_action_just_pressed("weapon_next"):
+			weapon_manager.next_weapon()
+		elif Input.is_action_just_pressed("weapon_previous"):
+			weapon_manager.previous_weapon()
+
 	# Block placement
 	if block_placer:
 		block_placer.handle_placement_input()
@@ -193,32 +224,59 @@ func _connect_weapon_signals() -> void:
 		weapon_script.hit_effect_requested.connect(_show_hit_effect)
 
 
+## Handle weapon switched signal from WeaponManager
+func _on_weapon_switched(new_weapon: Weapon) -> void:
+	# Connect signals for new weapon (check if not already connected)
+	if new_weapon.has_signal("crosshair_flash_requested"):
+		if not new_weapon.crosshair_flash_requested.is_connected(_flash_crosshair):
+			new_weapon.crosshair_flash_requested.connect(_flash_crosshair)
+	if new_weapon.has_signal("impact_marker_requested"):
+		if not new_weapon.impact_marker_requested.is_connected(_show_impact_marker):
+			new_weapon.impact_marker_requested.connect(_show_impact_marker)
+	if new_weapon.has_signal("hit_effect_requested"):
+		if not new_weapon.hit_effect_requested.is_connected(_show_hit_effect):
+			new_weapon.hit_effect_requested.connect(_show_hit_effect)
+	if new_weapon.has_method("set_player_reference"):
+		new_weapon.set_player_reference(self)
+
+
+## Handle weapon shot signal from WeaponManager
+func _on_weapon_shot(_weapon: Weapon) -> void:
+	# Weapon handled shooting via signals
+	pass
+
+
 ## Load weapon stats from weapon resource if available
 func _load_weapon_stats() -> void:
-	if current_weapon_resource and current_weapon_resource.has_method("get"):
-		if current_weapon_resource.has("fire_rate"):
-			fire_rate = current_weapon_resource.fire_rate
-		if current_weapon_resource.has("damage"):
-			damage_per_shot = current_weapon_resource.damage
-		if current_weapon_resource.has("bob_frequency"):
-			bob_frequency = current_weapon_resource.bob_frequency
-		if current_weapon_resource.has("bob_amplitude"):
-			bob_amplitude = current_weapon_resource.bob_amplitude
+	if current_weapon_resource and current_weapon_resource is WeaponResource:
+		fire_rate = current_weapon_resource.fire_rate
+		damage_per_shot = current_weapon_resource.damage
+		bob_frequency = current_weapon_resource.bob_frequency
+		bob_amplitude = current_weapon_resource.bob_amplitude
 
 
 ## Primary shooting function
-## When use_weapon_system=true: delegates to weapon script
+## When use_weapon_system=true: delegates to weapon script or WeaponManager
 ## When use_weapon_system=false: uses legacy proven working code
 func shoot() -> void:
 	# NEW WEAPON SYSTEM PATH
-	if use_weapon_system and weapon_script:
-		# Delegate to weapon script
-		if weapon_script.try_shoot(camera):
-			# Weapon handled everything via signals
-			return
-		else:
-			# Weapon on cooldown, do nothing
-			return
+	if use_weapon_system:
+		# Try WeaponManager first (multi-weapon support)
+		if weapon_manager:
+			if weapon_manager.try_shoot():
+				# WeaponManager handled everything via signals
+				return
+			else:
+				# Weapon on cooldown, do nothing
+				return
+		# Fall back to single weapon script
+		elif weapon_script:
+			if weapon_script.try_shoot(camera):
+				# Weapon handled everything via signals
+				return
+			else:
+				# Weapon on cooldown, do nothing
+				return
 
 	# LEGACY PATH - exact copy from working version
 	# This is the proven code that reliably hits zombies
