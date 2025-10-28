@@ -14,7 +14,7 @@ class_name ZombieAIController
 @export var max_players_observed := 4  # Max number of players to track
 
 # Action settings
-@export var max_speed := 4.0           # Maximum movement speed (reduced for smoother motion)
+@export var max_speed := 6.5           # Maximum movement speed (can catch walking players, but not sprinting)
 @export var acceleration := 12.0       # How fast zombie accelerates/decelerates
 @export var rotation_speed := 2.5     # Turning speed (reduced for smoother rotation)
 @export var rotation_smoothing := 8.0  # Higher = smoother rotation transitions
@@ -30,7 +30,8 @@ class_name ZombieAIController
 @export var penalty_fall := -5.0                # Penalty for falling
 @export var penalty_stuck := -0.2               # Penalty for not moving
 @export var penalty_airborne := -0.15           # Penalty for being in air (discourages spam jumping)
-@export var penalty_death := -10.0              # Penalty for dying (teaches cover/evasion)
+@export var penalty_energy_cost := 0.2          # Energy cost per step at max speed (encourages slow wandering, fast chase only when worthwhile)
+@export var penalty_damage_taken := 0.4         # Penalty per point of damage taken (teaches cover-seeking and evasion)
 @export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
 
 # Episode management (for real-time training)
@@ -42,6 +43,7 @@ var attack_cooldown := 0.0
 var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
+var damage_taken_this_step := 0.0  # Track damage for reward calculation
 var target_rotation_velocity := 0.0  # For smooth rotation
 
 # Cached references
@@ -62,6 +64,8 @@ func _ready():
 		zombie_body.attack_hit.connect(_on_attack_hit)
 	if zombie_body.has_signal("fell_down"):
 		zombie_body.fell_down.connect(_on_fell_down)
+	if zombie_body.has_signal("damage_taken"):
+		zombie_body.damage_taken.connect(_on_damage_taken)
 
 
 func _physics_process(delta):
@@ -283,6 +287,13 @@ func get_reward() -> float:
 		if not zombie_body.is_on_floor():
 			reward += penalty_airborne
 
+		# Energy cost penalty (proportional to movement speed)
+		# Encourages slow wandering when idle, fast movement only when reward justifies it
+		var horizontal_velocity := Vector2(zombie_body.velocity.x, zombie_body.velocity.z)
+		var speed_ratio := horizontal_velocity.length() / max_speed  # 0.0 to 1.0
+		var energy_penalty := -speed_ratio * penalty_energy_cost
+		reward += energy_penalty
+
 	# === PHASE 2: NAVIGATION ===
 	if training_phase >= 2:
 		# Reward for avoiding obstacles (implicit in raycasts)
@@ -319,10 +330,12 @@ func get_reward() -> float:
 		if _check_pack_coordination():
 			reward += reward_pack_coordination
 
-	# === DEATH PENALTY ===
-	# Penalty for dying - teaches evasion, cover usage, and avoiding player fire
-	if zombie_body.has_method("is_dead") and zombie_body.is_dead():
-		reward += penalty_death
+	# === DAMAGE PENALTY ===
+	# Penalty for taking damage - teaches evasion, cover usage, and risk assessment
+	# Provides immediate feedback (not just at death) for better learning
+	if damage_taken_this_step > 0:
+		reward += -damage_taken_this_step * penalty_damage_taken
+		damage_taken_this_step = 0.0  # Reset for next step
 
 	# Update position tracking for next step
 	last_position = zombie_body.global_position
@@ -489,6 +502,11 @@ func _on_fell_down():
 	fell_down = true
 
 
+## Called when zombie takes damage
+func _on_damage_taken(amount: float):
+	damage_taken_this_step += amount
+
+
 ## Check if episode should end
 func _check_if_done() -> bool:
 	# Episode ends if zombie falls off map
@@ -517,6 +535,7 @@ func reset():
 	attack_cooldown = 0.0
 	fell_down = false
 	hit_player_this_step = false
+	damage_taken_this_step = 0.0
 
 	# Reset zombie position and state (respawn)
 	if zombie_body and zombie_body.has_method("reset"):

@@ -17,7 +17,8 @@
       "WebFetch(domain:kidscancode.org)",
       "WebFetch(domain:forum.godotengine.org)",
       "WebFetch(domain:www.gdquest.com)",
-      "Read(//tmp/**)"
+      "Read(//tmp/**)",
+      "WebFetch(domain:arxiv.org)"
     ],
     "deny": [],
     "ask": []

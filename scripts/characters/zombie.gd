@@ -7,6 +7,7 @@ class_name Zombie
 signal attack_hit
 signal fell_down
 signal died
+signal damage_taken(amount: float)
 
 # Stats
 @export var max_health := 100.0
@@ -104,6 +105,9 @@ func take_damage(amount: float):
 	health -= amount
 	health = max(0, health)
 	print("[ZOMBIE DAMAGE] ", name, " health after: ", health)
+
+	# Emit signal for AI controller to track damage
+	damage_taken.emit(amount)
 
 	if health <= 0:
 		print("[ZOMBIE DAMAGE] ", name, " died!")
