@@ -7,7 +7,7 @@ class_name Zombie
 signal attack_hit
 signal fell_down
 signal died
-signal damage_taken(amount: float)
+signal damage_taken(amount: float, attacker: Node)
 signal health_changed(new_health: float)
 
 # Stats
@@ -106,14 +106,14 @@ func _hit_player(player):
 
 
 ## Take damage (local)
-func take_damage(amount: float):
+func take_damage(amount: float, attacker: Node = null):
 	health -= amount
 	health = max(0, health)
 
 	print("[Zombie] ", name, " took ", amount, " damage. Health: ", health)
 
 	# Emit signals for AI controller and health bar
-	damage_taken.emit(amount)
+	damage_taken.emit(amount, attacker)
 	health_changed.emit(health)
 
 	if health <= 0:
@@ -126,7 +126,20 @@ func take_damage(amount: float):
 func take_damage_rpc(amount: float, from_peer: int):
 	# Server/authority validates and applies damage
 	if multiplayer.is_server() or not multiplayer.has_multiplayer_peer():
-		take_damage(amount)
+		# Find the attacker player node from peer ID
+		var attacker: Node = null
+		var all_players = get_tree().get_nodes_in_group("players")
+		for player in all_players:
+			if player.has_method("get_multiplayer_authority"):
+				if player.get_multiplayer_authority() == from_peer:
+					attacker = player
+					break
+			# Fallback for single-player (peer ID = 1)
+			elif from_peer == 1 and all_players.size() > 0:
+				attacker = all_players[0]
+				break
+
+		take_damage(amount, attacker)
 
 
 ## Die
@@ -157,6 +170,11 @@ func is_attacking() -> bool:
 ## Check if dead
 func is_dead() -> bool:
 	return health <= 0
+
+
+## Set new spawn position (used for dynamic respawning)
+func set_spawn_position(new_spawn_pos: Vector3):
+	spawn_position = new_spawn_pos
 
 
 ## Reset zombie to spawn

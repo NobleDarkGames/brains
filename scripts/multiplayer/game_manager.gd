@@ -31,6 +31,9 @@ var next_spawn_index := 0
 
 
 func _ready():
+	# Add to group for easy detection
+	add_to_group("game_manager")
+
 	# Connect multiplayer signals
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)

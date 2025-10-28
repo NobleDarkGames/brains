@@ -12,7 +12,10 @@ signal episode_ended(episode_reward: float, episode_number: int)
 # Observation settings
 @export var observation_radius := 50.0  # How far zombie can "see" players
 @export var raycast_distance := 10.0   # Obstacle detection range
-@export var num_raycasts := 8          # Number of raycasts for obstacle detection
+@export var num_raycasts := 8          # Number of horizontal raycasts for obstacle detection
+@export var forward_raycast_heights := [0.5, 1.5, 2.5]  # Heights for forward-facing rays (detailed)
+@export var peripheral_raycast_height := 1.0  # Single height for side/rear rays (simple)
+@export var forward_ray_indices := [0, 1, 7]  # Which ray indices get multi-height (front 3 directions)
 @export var max_players_observed := 4  # Max number of players to track
 
 # Action settings
@@ -24,6 +27,8 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var attack_cooldown_time := 1.0  # Seconds between attacks
 @export var lunge_force := 15.0        # Maximum force of lunge/jump attack
 @export var min_jump_force := 3.0      # Minimum jump force (for small hops)
+@export var juke_force := 8.0          # Lateral dodge/juke force
+@export var juke_cooldown_time := 0.5  # Seconds between jukes
 
 # Reward tuning
 @export var reward_move_toward_player := 0.5    # Reward per meter closer to player
@@ -42,6 +47,7 @@ signal episode_ended(episode_reward: float, episode_number: int)
 # Internal state
 var zombie_body: CharacterBody3D
 var attack_cooldown := 0.0
+var juke_cooldown := 0.0
 var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
@@ -57,6 +63,7 @@ var last_survival_time := 0.0  # Duration of last life (in seconds)
 # Cached references
 var players := []
 var other_zombies := []
+var aggroed_players := []  # Players who have attacked this zombie (tracked regardless of distance)
 
 
 func _ready():
@@ -80,6 +87,12 @@ func _ready():
 
 
 func _physics_process(delta):
+	# Check if zombie fell off map BEFORE calling super (which checks _check_if_done)
+	if zombie_body.global_position.y < -10.0:
+		print("[AI Controller] ", zombie_body.name, " fell off map! Respawning...")
+		_handle_death_and_respawn()
+		return  # Skip rest of processing this frame
+
 	super._physics_process(delta)
 
 	# Check if zombie died and needs manual respawn (continuous training mode)
@@ -87,13 +100,16 @@ func _physics_process(delta):
 		_handle_death_and_respawn()
 		return  # Skip rest of processing this frame
 
-	# Check if we need to reset (GDRL-triggered, only for handshake/fall off map)
+	# Check if we need to reset (GDRL-triggered, only for initial handshake)
 	if needs_reset:
 		reset()
+		return  # Skip rest of processing this frame after reset
 
-	# Update attack cooldown
+	# Update cooldowns
 	if attack_cooldown > 0:
 		attack_cooldown -= delta
+	if juke_cooldown > 0:
+		juke_cooldown -= delta
 
 	# Update cached references
 	_update_player_references()
@@ -110,8 +126,10 @@ func get_obs_space() -> Dictionary:
 	# Player observations (12 values per player) - expanded for smarter behavior
 	obs_size += max_players_observed * 12  # rel_pos(3) + distance(1) + direction(3) + is_aiming(1) + vel(3) + health(1)
 
-	# Raycast observations
-	obs_size += num_raycasts  # Distance per raycast
+	# Raycast observations (detailed forward, simple peripheral)
+	var forward_rays = forward_ray_indices.size() * forward_raycast_heights.size()
+	var peripheral_rays = (num_raycasts - forward_ray_indices.size()) * 1  # Single height
+	obs_size += forward_rays + peripheral_rays
 
 	# Pack coordination (if phase 5)
 	if training_phase >= 5:
@@ -218,6 +236,10 @@ func get_action_space() -> Dictionary:
 		"attack": {
 			"size": 1,
 			"action_type": "continuous"  # 0-1, threshold at 0.5
+		},
+		"juke": {
+			"size": 1,
+			"action_type": "continuous"  # -1 to 1, negative=left, positive=right
 		}
 	}
 
@@ -235,6 +257,7 @@ func set_action(action) -> void:
 	var rotation = clamp(action["rotation"][0], -1.0, 1.0)
 	var jump_action = clamp(action["jump"][0], 0.0, 1.0)  # Now continuous 0-1
 	var attack_action = action["attack"][0]
+	var juke_action = clamp(action["juke"][0], -1.0, 1.0)  # -1=left, +1=right
 
 	# === MOVEMENT (SMOOTHED) ===
 	# Calculate target velocity
@@ -267,6 +290,23 @@ func set_action(action) -> void:
 	if attack_action > 0.5 and attack_cooldown <= 0.0:
 		_perform_attack()
 		attack_cooldown = attack_cooldown_time
+
+	# === JUKE (LATERAL DODGE) ===
+	# Quick sideways impulse perpendicular to facing direction
+	# Useful for dodging when player is aiming
+	if abs(juke_action) > 0.3 and juke_cooldown <= 0.0 and zombie_body.is_on_floor():
+		# Get zombie's right vector (perpendicular to forward)
+		var right_vector = zombie_body.global_transform.basis.x
+
+		# Apply lateral impulse (negative = left, positive = right)
+		var juke_direction = right_vector * sign(juke_action)
+		var juke_velocity = juke_direction * juke_force * abs(juke_action)
+
+		# Add juke to current velocity
+		zombie_body.velocity.x += juke_velocity.x
+		zombie_body.velocity.z += juke_velocity.z
+
+		juke_cooldown = juke_cooldown_time
 
 
 ## Calculates rewards for the RL agent
@@ -368,6 +408,7 @@ func _get_balance_factor() -> float:
 
 
 ## Performs raycast observations for obstacle detection
+## Uses detailed multi-height detection forward, simple single-height for periphery
 func _get_raycast_observations() -> Array:
 	var results := []
 	var space_state = zombie_body.get_world_3d().direct_space_state
@@ -377,18 +418,40 @@ func _get_raycast_observations() -> Array:
 		var direction = Vector3(cos(angle), 0, sin(angle))
 		direction = zombie_body.global_transform.basis * direction
 
-		var query = PhysicsRayQueryParameters3D.create(
-			zombie_body.global_position + Vector3.UP,
-			zombie_body.global_position + Vector3.UP + direction * raycast_distance
-		)
-		query.exclude = [zombie_body]
+		# Determine if this is a forward-facing ray that needs detailed height detection
+		var is_forward_ray = forward_ray_indices.has(i)
 
-		var result = space_state.intersect_ray(query)
-		if result:
-			var distance = zombie_body.global_position.distance_to(result.position)
-			results.append(distance / raycast_distance)
+		if is_forward_ray:
+			# Forward rays: Cast at multiple heights for detailed obstacle detection
+			for height in forward_raycast_heights:
+				var start_pos = zombie_body.global_position + Vector3(0, height, 0)
+				var query = PhysicsRayQueryParameters3D.create(
+					start_pos,
+					start_pos + direction * raycast_distance
+				)
+				query.exclude = [zombie_body]
+
+				var result = space_state.intersect_ray(query)
+				if result:
+					var distance = zombie_body.global_position.distance_to(result.position)
+					results.append(distance / raycast_distance)
+				else:
+					results.append(1.0)  # No obstacle
 		else:
-			results.append(1.0)  # No obstacle
+			# Peripheral rays: Single ray at standard height
+			var start_pos = zombie_body.global_position + Vector3(0, peripheral_raycast_height, 0)
+			var query = PhysicsRayQueryParameters3D.create(
+				start_pos,
+				start_pos + direction * raycast_distance
+			)
+			query.exclude = [zombie_body]
+
+			var result = space_state.intersect_ray(query)
+			if result:
+				var distance = zombie_body.global_position.distance_to(result.position)
+				results.append(distance / raycast_distance)
+			else:
+				results.append(1.0)  # No obstacle
 
 	return results
 
@@ -417,16 +480,30 @@ func _update_player_references():
 	players.clear()
 	var all_players = get_tree().get_nodes_in_group("players")
 
+	# Clean up aggro list (remove dead/invalid players)
+	aggroed_players = aggroed_players.filter(func(p):
+		return is_instance_valid(p) and p.is_in_group("players") and (not p.has_method("is_dead") or not p.is_dead())
+	)
+
+	# First priority: Add aggroed players (regardless of distance)
+	for aggroed_player in aggroed_players:
+		if players.size() < max_players_observed:
+			players.append(aggroed_player)
+
+	# Second priority: Add nearby players within observation radius
 	# Sort by distance
 	all_players.sort_custom(func(a, b):
 		return zombie_body.global_position.distance_to(a.global_position) < \
 			   zombie_body.global_position.distance_to(b.global_position)
 	)
 
-	# Take nearest N players
-	for i in range(min(max_players_observed, all_players.size())):
-		if all_players[i].global_position.distance_to(zombie_body.global_position) <= observation_radius:
-			players.append(all_players[i])
+	# Add nearby players (skip if already in players list from aggro)
+	for player in all_players:
+		if players.size() >= max_players_observed:
+			break
+		if player.global_position.distance_to(zombie_body.global_position) <= observation_radius:
+			if not players.has(player):
+				players.append(player)
 
 
 ## Updates cached zombie references
@@ -513,8 +590,14 @@ func _on_fell_down():
 
 
 ## Called when zombie takes damage
-func _on_damage_taken(amount: float):
+func _on_damage_taken(amount: float, attacker: Node):
 	damage_taken_this_step += amount
+
+	# Add attacker to aggro list if not already present
+	if attacker and attacker.is_in_group("players"):
+		if not aggroed_players.has(attacker):
+			aggroed_players.append(attacker)
+			print("[ZombieAI] ", zombie_body.name, " aggroed on ", attacker.name)
 
 
 ## Handle death and respawn in continuous training (Godot-side only, no GDRL reset)
@@ -531,9 +614,19 @@ func _handle_death_and_respawn() -> void:
 	episode_number += 1
 	episode_reward = 0.0
 	attack_cooldown = 0.0
+	juke_cooldown = 0.0
 	fell_down = false
 	hit_player_this_step = false
 	damage_taken_this_step = 0.0
+	aggroed_players.clear()  # Clear aggro on respawn
+
+	# Get new random spawn position from spawner
+	var spawner = zombie_body.get_parent()
+	if spawner and spawner.has_method("get_random_spawn_position"):
+		var new_spawn_pos = spawner.get_random_spawn_position()
+		if zombie_body.has_method("set_spawn_position"):
+			zombie_body.set_spawn_position(new_spawn_pos)
+			print("[AI Controller] ", zombie_name, " assigned new spawn position: ", new_spawn_pos)
 
 	# Respawn zombie body
 	if zombie_body.has_method("reset"):
@@ -548,15 +641,12 @@ func _handle_death_and_respawn() -> void:
 	print("[AI Controller] ", zombie_name, " respawned successfully")
 
 
-## Check if episode should end (only for GDRL-triggered resets like falling off map)
+## Check if episode should end (only for GDRL-triggered resets)
 func _check_if_done() -> bool:
-	# Episode ends if zombie falls off map
-	if zombie_body.global_position.y < -10.0:
-		print("[AI Controller] ", zombie_body.name, " fell off map!")
-		return true
-
-	# Death is now handled separately in _physics_process, not through GDRL reset
+	# Falling off map is now handled in _physics_process via _handle_death_and_respawn()
+	# Death is handled separately in _physics_process, not through GDRL reset
 	# No time-based reset - continuous training during gameplay
+	# This only returns true for the initial GDRL handshake
 	return false
 
 
@@ -579,10 +669,20 @@ func reset():
 
 	# Reset internal state
 	attack_cooldown = 0.0
+	juke_cooldown = 0.0
 	fell_down = false
 	hit_player_this_step = false
 	damage_taken_this_step = 0.0
 	episode_reward = 0.0  # Reset episode reward
+	aggroed_players.clear()  # Clear aggro on reset
+
+	# Get new random spawn position from spawner
+	var spawner = zombie_body.get_parent()
+	if spawner and spawner.has_method("get_random_spawn_position"):
+		var new_spawn_pos = spawner.get_random_spawn_position()
+		if zombie_body.has_method("set_spawn_position"):
+			zombie_body.set_spawn_position(new_spawn_pos)
+			print("[AI Controller] ", zombie_name, " assigned new spawn position: ", new_spawn_pos)
 
 	# Reset zombie position and state (respawn)
 	if zombie_body and zombie_body.has_method("reset"):

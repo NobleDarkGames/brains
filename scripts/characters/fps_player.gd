@@ -22,6 +22,7 @@ signal respawned
 @export var respawn_delay: float = 3.0
 @export var fire_rate: float = 0.15
 @export var damage_per_shot: float = 25.0
+@export var weapon_range: float = 300.0  # Maximum shooting distance
 
 # Physics parameters
 @export var gravity: float = 9.8
@@ -184,7 +185,7 @@ func shoot() -> void:
 
 	var query := PhysicsRayQueryParameters3D.create(
 		camera_pos,
-		camera_pos + camera_forward * 100.0
+		camera_pos + camera_forward * weapon_range
 	)
 	query.exclude = [self]
 	# Explicitly set to detect all layers
