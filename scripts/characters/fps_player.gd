@@ -50,6 +50,7 @@ var recoil_time: float = 0.0
 @onready var head: Node3D = $Head
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
 @onready var crosshair: Control = $HUD/Crosshair
+@onready var block_placer: Node = get_node_or_null("BlockPlacer")
 
 
 func _ready() -> void:
@@ -122,6 +123,10 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_pressed("shoot") and shot_cooldown <= 0:
 		shoot()
 		shot_cooldown = fire_rate
+
+	# Block placement
+	if block_placer:
+		block_placer.handle_placement_input()
 
 
 func _unhandled_input(event: InputEvent) -> void:

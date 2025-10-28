@@ -1,6 +1,7 @@
-[gd_scene load_steps=6 format=3 uid="uid://bpx8r4j6nan2q"]
+[gd_scene load_steps=7 format=3 uid="uid://bpx8r4j6nan2q"]
 
 [ext_resource type="Script" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
+[ext_resource type="Script" path="res://scripts/building/block_placer.gd" id="2_blockplacer"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
 properties/0/path = NodePath(".:position")
@@ -193,3 +194,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 0.8)
+
+[node name="BlockPlacer" type="Node" parent="."]
+script = ExtResource("2_blockplacer")

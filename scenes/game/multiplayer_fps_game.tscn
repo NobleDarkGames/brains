@@ -77,6 +77,11 @@ size = Vector3(4, 1.2, 0.3)
 
 [node name="MultiplayerFPSGame" type="Node3D"]
 
+[node name="GridMap" type="GridMap" parent="."]
+cell_size = Vector3(1, 1, 1)
+collision_layer = 1
+collision_mask = 1
+
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
