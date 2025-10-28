@@ -30,6 +30,9 @@ signal respawned
 # Optional weapon resource (for future extensibility)
 @export var current_weapon_resource: Resource = null
 
+# Feature flag: when true, uses new weapon system; when false, uses legacy shoot() code
+@export var use_weapon_system: bool = false
+
 # State variables
 var health: float = max_health
 var is_dead: bool = false
@@ -50,6 +53,7 @@ var recoil_time: float = 0.0
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var head: Node3D = $Head
 @onready var weapon: Node3D = $Head/Camera3D/Weapon
+@onready var weapon_script: Weapon = null  # Will be set if weapon has Weapon script
 @onready var crosshair: Control = $HUD/Crosshair
 @onready var block_placer: Node = get_node_or_null("BlockPlacer")
 @onready var health_fill: ColorRect = $HUD/HealthBar/HealthFill
@@ -72,6 +76,16 @@ func _ready() -> void:
 	# Store weapon base position
 	if weapon:
 		weapon_base_position = weapon.position
+
+	# Check if weapon has a script (new weapon system)
+	if weapon and weapon.get_script():
+		if weapon is Weapon:
+			weapon_script = weapon
+			# Set player reference for weapon
+			if weapon_script.has_method("set_player_reference"):
+				weapon_script.set_player_reference(self)
+			# Connect weapon signals
+			_connect_weapon_signals()
 
 	# Load stats from weapon resource if available
 	_load_weapon_stats()
@@ -163,6 +177,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Connect signals from weapon script (new weapon system)
+func _connect_weapon_signals() -> void:
+	if not weapon_script:
+		return
+
+	# Connect RifleWeapon specific signals
+	if weapon_script.has_signal("crosshair_flash_requested"):
+		weapon_script.crosshair_flash_requested.connect(_flash_crosshair)
+
+	if weapon_script.has_signal("impact_marker_requested"):
+		weapon_script.impact_marker_requested.connect(_show_impact_marker)
+
+	if weapon_script.has_signal("hit_effect_requested"):
+		weapon_script.hit_effect_requested.connect(_show_hit_effect)
+
+
 ## Load weapon stats from weapon resource if available
 func _load_weapon_stats() -> void:
 	if current_weapon_resource and current_weapon_resource.has_method("get"):
@@ -176,8 +206,24 @@ func _load_weapon_stats() -> void:
 			bob_amplitude = current_weapon_resource.bob_amplitude
 
 
-## Primary shooting function - exact copy from working version
+## Primary shooting function
+## When use_weapon_system=true: delegates to weapon script
+## When use_weapon_system=false: uses legacy proven working code
 func shoot() -> void:
+	# NEW WEAPON SYSTEM PATH
+	if use_weapon_system and weapon_script:
+		# Delegate to weapon script
+		if weapon_script.try_shoot(camera):
+			# Weapon handled everything via signals
+			return
+		else:
+			# Weapon on cooldown, do nothing
+			return
+
+	# LEGACY PATH - exact copy from working version
+	# This is the proven code that reliably hits zombies
+	# DO NOT modify unless absolutely necessary
+
 	# Trigger recoil animation
 	recoil_time = 0.1
 
