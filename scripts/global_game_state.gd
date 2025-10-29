@@ -60,6 +60,12 @@ var penalty_melee_damage := 0.3
 var penalty_ranged_damage := 1.5
 var melee_range_threshold := 3.5
 
+# Training settings (for GDRL integration)
+var training_port := 11008  # Port for GDRL server connection
+var training_speedup := 1  # Training speed multiplier (1 = realtime)
+var training_max_episode_steps := 100000  # Maximum steps per episode
+var training_visualization := false  # Show GDRL visualization
+
 # Debug settings
 var debug_visuals := false  # Show collision shapes and other debug visuals
 
@@ -107,3 +113,39 @@ func reset():
 	penalty_melee_damage = 0.3
 	penalty_ranged_damage = 1.5
 	melee_range_threshold = 3.5
+	training_port = 11008
+	training_speedup = 1
+	training_max_episode_steps = 100000
+	training_visualization = false
+
+
+## Export training configuration to JSON file for train.py script
+func export_training_config(file_path: String = "training_config.json") -> bool:
+	"""Export current training settings to JSON file for Python launcher"""
+	var config = {
+		"training": {
+			"port": training_port,
+			"speedup": training_speedup,
+			"max_episode_steps": training_max_episode_steps,
+			"visualization": training_visualization
+		},
+		"game": {
+			"mode": "editor",  # Default to editor mode
+			"scene": "res://scenes/game/multiplayer_fps_game.tscn",
+			"executable": "godot"
+		},
+		"session": {
+			"monitor_sessions": true,  # Monitor game session start/end
+			"restart_gdrl_on_end": false  # Don't restart GDRL by default
+		}
+	}
+
+	var file = FileAccess.open(file_path, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(config, "\t"))
+		file.close()
+		print("[GlobalGameState] Training config exported to: ", file_path)
+		return true
+	else:
+		push_error("[GlobalGameState] Failed to export training config to: " + file_path)
+		return false

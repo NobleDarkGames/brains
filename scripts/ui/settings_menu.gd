@@ -56,6 +56,13 @@ extends Control
 @onready var energy_cost_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EnergyCostContainer/EnergyCostSpinBox"
 @onready var melee_range_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeRangeContainer/MeleeRangeSpinBox"
 
+# Training Config Tab (for GDRL integration)
+@onready var training_port_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Training Config/VBoxContainer/PortContainer/PortSpinBox"
+@onready var training_speedup_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Training Config/VBoxContainer/SpeedupContainer/SpeedupSpinBox"
+@onready var training_max_steps_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Training Config/VBoxContainer/MaxStepsContainer/MaxStepsSpinBox"
+@onready var training_viz_checkbox: CheckBox = $"Panel/VBoxContainer/TabContainer/Training Config/VBoxContainer/VizContainer/VizCheckBox"
+@onready var export_config_button: Button = $"Panel/VBoxContainer/TabContainer/Training Config/VBoxContainer/ExportButton"
+
 # Reward template definitions
 const REWARD_TEMPLATES = {
 	"Balanced": {
@@ -188,6 +195,10 @@ func _ready():
 	# Connect template selection signal
 	template_option_button.item_selected.connect(_on_template_selected)
 
+	# Connect export config button
+	if export_config_button:
+		export_config_button.pressed.connect(_on_export_config_pressed)
+
 	# Load current settings from GlobalGameState
 	_load_settings()
 
@@ -233,6 +244,9 @@ func _load_settings():
 	_load_agent_rewards()
 	_update_template_selection()
 
+	# Training Config
+	_load_training_config()
+
 
 func _save_settings():
 	"""Save settings from UI controls to GlobalGameState"""
@@ -273,6 +287,9 @@ func _save_settings():
 
 	# Agent Rewards
 	_save_agent_rewards()
+
+	# Training Config
+	_save_training_config()
 
 
 func _on_apply_button_pressed():
@@ -342,6 +359,47 @@ func _save_agent_rewards():
 
 	# Combat tuning
 	GlobalGameState.melee_range_threshold = melee_range_spinbox.value
+
+
+## Training Config Helper Functions
+
+func _load_training_config():
+	"""Load training configuration from GlobalGameState into UI controls"""
+	if training_port_spinbox:
+		training_port_spinbox.value = GlobalGameState.training_port
+	if training_speedup_spinbox:
+		training_speedup_spinbox.value = GlobalGameState.training_speedup
+	if training_max_steps_spinbox:
+		training_max_steps_spinbox.value = GlobalGameState.training_max_episode_steps
+	if training_viz_checkbox:
+		training_viz_checkbox.button_pressed = GlobalGameState.training_visualization
+
+
+func _save_training_config():
+	"""Save training configuration from UI controls to GlobalGameState"""
+	if training_port_spinbox:
+		GlobalGameState.training_port = int(training_port_spinbox.value)
+	if training_speedup_spinbox:
+		GlobalGameState.training_speedup = int(training_speedup_spinbox.value)
+	if training_max_steps_spinbox:
+		GlobalGameState.training_max_episode_steps = int(training_max_steps_spinbox.value)
+	if training_viz_checkbox:
+		GlobalGameState.training_visualization = training_viz_checkbox.button_pressed
+
+
+func _on_export_config_pressed():
+	"""Export training configuration to JSON file for train.py"""
+	# Save current UI values to GlobalGameState first
+	_save_training_config()
+
+	# Export to JSON file
+	var success = GlobalGameState.export_training_config()
+
+	if success:
+		print("[SettingsMenu] Training config exported successfully!")
+		# Could add a popup message here to inform the user
+	else:
+		push_error("[SettingsMenu] Failed to export training config")
 
 
 func _on_template_selected(index: int):
