@@ -14,7 +14,7 @@ signal respawned
 # Movement parameters
 @export var move_speed: float = 5.0
 @export var sprint_speed: float = 8.0
-@export var jump_velocity: float = 4.5
+@export var jump_velocity: float = 6.5
 @export var mouse_sensitivity: float = 0.002
 
 # Combat parameters - Can be overridden by weapon resource
@@ -59,10 +59,19 @@ var recoil_time: float = 0.0
 @onready var block_placer: Node = get_node_or_null("BlockPlacer")
 @onready var health_fill: ColorRect = $HUD/HealthBar/HealthFill
 @onready var health_text: Label = $HUD/HealthBar/HealthText
+@onready var pause_menu: Control = get_node_or_null("HUD/PauseMenu")
+@onready var pause_score_display: Label = get_node_or_null("HUD/PauseMenu/Panel/VBoxContainer/ScoreScrollContainer/ScoreDisplay")
+@onready var score_tracker: Node = get_node_or_null("ScoreTracker")
 
 
 func _ready() -> void:
 	add_to_group("players")
+
+	# Connect to all existing zombies
+	_connect_to_zombies()
+
+	# Listen for new zombies spawning
+	get_tree().node_added.connect(_on_node_added)
 
 	# Apply settings from GlobalGameState
 	max_health = GlobalGameState.player_health
@@ -104,6 +113,14 @@ func _ready() -> void:
 	# Load stats from weapon resource if available
 	_load_weapon_stats()
 
+	# Connect block placer signals for scoring
+	var block_placer_tool = camera.get_node_or_null("BlockPlacerTool")
+	if block_placer_tool:
+		if block_placer_tool.has_signal("block_placed"):
+			block_placer_tool.block_placed.connect(_on_block_placed)
+		if block_placer_tool.has_signal("block_destroyed"):
+			block_placer_tool.block_destroyed.connect(_on_block_destroyed)
+
 	# Capture mouse for FPS controls
 	if is_multiplayer_authority():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -111,6 +128,15 @@ func _ready() -> void:
 	# Connect health signal and initialize health bar
 	health_changed.connect(_on_health_changed)
 	_update_health_bar()
+
+	# Connect pause menu buttons
+	if pause_menu:
+		var toggle_debug_button = pause_menu.get_node_or_null("Panel/VBoxContainer/ButtonsContainer/ToggleDebugButton")
+		var quit_button = pause_menu.get_node_or_null("Panel/VBoxContainer/ButtonsContainer/QuitButton")
+		if toggle_debug_button:
+			toggle_debug_button.pressed.connect(_on_toggle_debug_pressed)
+		if quit_button:
+			quit_button.pressed.connect(_on_quit_pressed)
 
 
 func _enter_tree() -> void:
@@ -124,6 +150,14 @@ func _enter_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
+		return
+
+	# Handle escape key for pause menu (must be before pause check so it can toggle)
+	if Input.is_action_just_pressed("ui_cancel"):  # Escape key
+		_toggle_pause_menu()
+
+	# Block all gameplay input when pause menu is open
+	if pause_menu and pause_menu.visible:
 		return
 
 	if is_dead or not can_move:
@@ -152,6 +186,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0, current_speed)
 
 	move_and_slide()
+
+	# Update score tracker with current position
+	if score_tracker:
+		score_tracker.update_position(global_position)
+
+	# Check if player fell off map
+	if global_position.y < -10.0:
+		print("[FPSPlayer] ", name, " fell off map! Respawning...")
+		_respawn()
+		return
 
 	# Weapon bobbing
 	_update_weapon_bob(delta)
@@ -182,13 +226,18 @@ func _physics_process(delta: float) -> void:
 		elif Input.is_action_just_pressed("weapon_previous"):
 			weapon_manager.previous_weapon()
 
-	# Block placement
-	if block_placer:
+	# Block placement (disabled when using weapon system - only Block Placer weapon can place/destroy)
+	# Legacy block placement is disabled to prevent conflicts with weapon system
+	if block_placer and not use_weapon_system:
 		block_placer.handle_placement_input()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority():
+		return
+
+	# Block mouse look when pause menu is open
+	if pause_menu and pause_menu.visible:
 		return
 
 	if is_dead:
@@ -199,13 +248,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, -PI / 2, PI / 2)
-
-	# Toggle mouse capture
-	if event.is_action_pressed("ui_cancel"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## Connect signals from weapon script (new weapon system)
@@ -246,6 +288,18 @@ func _on_weapon_shot(_weapon: Weapon) -> void:
 	pass
 
 
+func _on_block_placed(_position: Vector3i) -> void:
+	"""Called when player places a block"""
+	if score_tracker:
+		score_tracker.on_block_placed()
+
+
+func _on_block_destroyed() -> void:
+	"""Called when player destroys a block"""
+	if score_tracker:
+		score_tracker.on_block_destroyed()
+
+
 ## Load weapon stats from weapon resource if available
 func _load_weapon_stats() -> void:
 	if current_weapon_resource and current_weapon_resource is WeaponResource:
@@ -263,7 +317,7 @@ func shoot() -> void:
 	if use_weapon_system:
 		# Try WeaponManager first (multi-weapon support)
 		if weapon_manager:
-			if weapon_manager.try_shoot():
+			if await weapon_manager.try_shoot():
 				# WeaponManager handled everything via signals
 				return
 			else:
@@ -315,6 +369,10 @@ func shoot() -> void:
 			var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 			hit_object.rpc("take_damage_rpc", damage_per_shot, my_id)
 
+			# Track damage dealt for scoring
+			if score_tracker:
+				score_tracker.on_damage_dealt(damage_per_shot)
+
 			# Visual feedback: brief color flash on hit
 			_show_hit_effect(hit_object)
 
@@ -327,6 +385,10 @@ func take_damage(amount: float) -> void:
 	health -= amount
 	health = max(0, health)
 	health_changed.emit(health)
+
+	# Track damage taken for scoring
+	if score_tracker:
+		score_tracker.on_damage_taken(amount)
 
 	if health <= 0 and not is_dead:
 		die()
@@ -349,9 +411,26 @@ func die() -> void:
 	can_move = false
 	died.emit()
 
-	# Respawn after delay
-	await get_tree().create_timer(respawn_delay).timeout
-	respawn()
+	# Track death for scoring
+	if score_tracker:
+		score_tracker.on_death()
+
+	# Notify game session manager if it exists
+	var session_manager = get_tree().get_first_node_in_group("session_manager")
+	var lives_remaining := 0
+	if session_manager and session_manager.has_method("on_player_death"):
+		session_manager.on_player_death(player_id)
+		# Check if we have lives remaining
+		if session_manager.player_lives.has(player_id):
+			lives_remaining = session_manager.player_lives[player_id]
+
+	# If out of lives, show death screen and enter spectate mode
+	if lives_remaining <= 0:
+		_show_death_screen()
+	else:
+		# Still have lives, respawn after delay
+		await get_tree().create_timer(respawn_delay).timeout
+		respawn()
 
 
 ## Respawn the player
@@ -360,12 +439,21 @@ func respawn() -> void:
 	is_dead = false
 	can_move = true
 
+	# Track respawn for scoring
+	if score_tracker:
+		score_tracker.on_respawn()
+
 	global_position = spawn_position
 	rotation = spawn_rotation
 	velocity = Vector3.ZERO
 
 	health_changed.emit(health)
 	respawned.emit()
+
+
+## Immediate respawn (for falling off map)
+func _respawn() -> void:
+	respawn()
 
 
 ## Get current health value
@@ -514,3 +602,114 @@ func _show_impact_marker(impact_position: Vector3, is_zombie_hit: bool) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if is_instance_valid(marker):
 		marker.queue_free()
+
+
+## Toggle pause menu
+func _update_pause_score_display() -> void:
+	"""Update the score display in the pause menu"""
+	if not pause_score_display or not score_tracker:
+		return
+
+	# Get score breakdown text from tracker
+	var score_text: String = score_tracker.get_score_breakdown_text()
+	pause_score_display.text = score_text
+
+
+func _toggle_pause_menu() -> void:
+	if not pause_menu:
+		return
+
+	var is_visible = pause_menu.visible
+
+	if is_visible:
+		# Resume game
+		pause_menu.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		# Pause game
+		pause_menu.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		# Update score display
+		_update_pause_score_display()
+
+
+## Called from pause menu - toggle debug visuals
+func _on_toggle_debug_pressed() -> void:
+	GlobalGameState.debug_visuals = not GlobalGameState.debug_visuals
+	print("[FPSPlayer] Debug visuals: ", GlobalGameState.debug_visuals)
+
+
+## Called from pause menu - quit game
+func _on_quit_pressed() -> void:
+	# Return to main menu instead of quitting app
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+
+func _show_death_screen() -> void:
+	"""Show the death score screen and prepare for spectate mode"""
+	# Load and instantiate death screen
+	var death_screen_scene = preload("res://scenes/ui/player_death_score_screen.tscn")
+	var death_screen = death_screen_scene.instantiate()
+
+	# Add to scene
+	add_child(death_screen)
+
+	# Get score data
+	var score_data: Dictionary = {}
+	if score_tracker:
+		score_data = score_tracker.calculate_score()
+
+	# Show the screen
+	death_screen.show_death_screen(score_data)
+
+	# Connect spectate signal
+	death_screen.spectate_requested.connect(_start_spectating)
+
+
+func _start_spectating() -> void:
+	"""Enter spectate mode after death screen"""
+	# Hide player mesh
+	var mesh = get_node_or_null("MeshInstance3D")
+	if mesh:
+		mesh.visible = false
+
+	# Disable player camera
+	if camera:
+		camera.current = false
+
+	# Create and setup spectate camera
+	var SpectateCamera = preload("res://scripts/camera/spectate_camera.gd")
+	var spectate_cam = Camera3D.new()
+	spectate_cam.set_script(SpectateCamera)
+	spectate_cam.global_position = global_position + Vector3(0, 2, 0)
+
+	# Add to scene root so it persists
+	get_tree().root.add_child(spectate_cam)
+	spectate_cam.activate()
+
+
+func _connect_to_zombies() -> void:
+	"""Connect to all existing zombies' died signals"""
+	var zombies = get_tree().get_nodes_in_group("zombies")
+	for zombie in zombies:
+		if zombie.has_signal("died") and not zombie.died.is_connected(_on_zombie_died):
+			zombie.died.connect(_on_zombie_died)
+
+
+func _on_node_added(node: Node) -> void:
+	"""Called when a new node is added to the tree"""
+	if node.is_in_group("zombies") and node.has_signal("died"):
+		if not node.died.is_connected(_on_zombie_died):
+			node.died.connect(_on_zombie_died)
+
+
+func _on_zombie_died(killer: Node) -> void:
+	"""Called when a zombie dies - track kill if this player was the killer"""
+	if killer == self and score_tracker:
+		# Check if it's danger time
+		var danger_time_manager = get_tree().get_first_node_in_group("danger_time_manager")
+		var was_danger_time := false
+		if danger_time_manager and danger_time_manager.has_method("is_danger_time"):
+			was_danger_time = danger_time_manager.is_danger_time()
+
+		score_tracker.on_kill(was_danger_time)

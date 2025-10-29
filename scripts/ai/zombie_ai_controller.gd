@@ -28,7 +28,7 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var map_max_z := 150.0   # Maximum Z coordinate of playable area
 
 # Action settings
-@export var max_speed := 6.5           # Maximum movement speed (can catch walking players, but not sprinting)
+@export var max_speed := 6.5           # Base maximum movement speed (can catch walking players, but not sprinting)
 @export var acceleration := 12.0       # How fast zombie accelerates/decelerates
 @export var rotation_speed := 2.5     # Turning speed (reduced for smoother rotation)
 @export var rotation_smoothing := 8.0  # Higher = smoother rotation transitions
@@ -38,6 +38,11 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var min_jump_force := 3.0      # Minimum jump force (for small hops)
 @export var juke_force := 8.0          # Lateral dodge/juke force
 @export var juke_cooldown_time := 0.5  # Seconds between jukes
+
+# Difficulty scaling (zombies get faster the longer they survive)
+@export var enable_difficulty_scaling := true  # Enable speed scaling over time
+@export var max_speed_multiplier := 5.0        # Maximum speed multiplier after full survival time
+@export var time_to_max_speed := 600.0         # Time in seconds to reach max speed (10 minutes)
 
 # Reward tuning
 @export var reward_move_toward_player := 0.5    # Reward per meter closer to player
@@ -53,6 +58,7 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var penalty_ranged_damage := 1.5        # Penalty per damage from ranged (HIGH - avoid getting shot)
 @export var melee_range_threshold := 3.5        # Distance threshold to classify damage as melee vs ranged
 @export var reward_pack_coordination := 2.0     # Bonus for coordinated attacks
+@export var reward_block_destroyed := 1.0       # Small reward for destroying blocks (trains attack behavior)
 
 # Episode management (for real-time training)
 @export var respawn_on_death := true      # Respawn zombie after death to continue training
@@ -64,6 +70,7 @@ var juke_cooldown := 0.0
 var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
+var destroyed_block_this_step := false  # Track if zombie destroyed a block
 var damage_taken_this_step := 0.0  # Track damage for reward calculation
 var melee_damage_this_step := 0.0   # Damage from melee attacks
 var ranged_damage_this_step := 0.0  # Damage from ranged attacks
@@ -98,6 +105,9 @@ func _ready():
 	# Initialize spawn time
 	spawn_time = Time.get_ticks_msec() / 1000.0
 
+	# Load reward configuration from GlobalGameState
+	_load_rewards_from_global_state()
+
 	# Find and cache zombie face node position
 	zombie_face = zombie_body.get_node_or_null("ZombieFace")
 	if zombie_face:
@@ -113,6 +123,11 @@ func _ready():
 		zombie_body.fell_down.connect(_on_fell_down)
 	if zombie_body.has_signal("damage_taken"):
 		zombie_body.damage_taken.connect(_on_damage_taken)
+
+	# Connect to block destruction for reward
+	var block_health_manager = get_tree().get_first_node_in_group("block_health")
+	if block_health_manager and block_health_manager.has_signal("block_destroyed"):
+		block_health_manager.block_destroyed.connect(_on_block_destroyed)
 
 	# Connect to Danger Time events
 	DangerTimeManager.danger_time_ended.connect(_on_danger_time_ended)
@@ -152,8 +167,8 @@ func _physics_process(delta):
 func get_obs_space() -> Dictionary:
 	var obs_size := 0
 
-	# Self state (13 values)
-	obs_size += 13  # pos(3) + vel(3) + rotation(4) + health(1) + attack_cd(1) + balance(1)
+	# Self state (14 values)
+	obs_size += 14  # pos(3) + vel(3) + rotation(4) + health(1) + attack_cd(1) + balance(1) + speed_mult(1)
 
 	# Player observations (12 values per player) - expanded for smarter behavior
 	obs_size += max_players_observed * 12  # rel_pos(3) + distance(1) + direction(3) + is_aiming(1) + vel(3) + health(1)
@@ -183,7 +198,7 @@ func get_obs_space() -> Dictionary:
 func get_obs() -> Dictionary:
 	var obs := []
 
-	# === SELF STATE (13 values) ===
+	# === SELF STATE (14 values) ===
 	var pos = zombie_body.global_position
 	var vel = zombie_body.velocity
 	var rot = zombie_body.quaternion
@@ -192,17 +207,21 @@ func get_obs() -> Dictionary:
 	var norm_x = (pos.x - map_min_x) / (map_max_x - map_min_x) * 2.0 - 1.0
 	var norm_z = (pos.z - map_min_z) / (map_max_z - map_min_z) * 2.0 - 1.0
 
+	# Get current speed for velocity normalization
+	var current_max_speed = _get_current_max_speed()
+
 	obs.append_array([
 		norm_x,  # Normalized X position (-1 to 1 across map)
 		pos.y / 100.0,  # Y position (height) - simple normalization
 		norm_z,  # Normalized Z position (-1 to 1 across map)
-		vel.x / max_speed,  # Normalize velocity
-		vel.y / max_speed,
-		vel.z / max_speed,
+		vel.x / current_max_speed,  # Normalize velocity by current max speed
+		vel.y / current_max_speed,
+		vel.z / current_max_speed,
 		rot.x, rot.y, rot.z, rot.w,  # Rotation quaternion
 		_get_health_normalized(),
 		attack_cooldown / attack_cooldown_time,  # Normalized cooldown
-		_get_balance_factor()  # 1.0 = upright, 0.0 = fallen
+		_get_balance_factor(),  # 1.0 = upright, 0.0 = fallen
+		get_speed_multiplier() / max_speed_multiplier  # Normalized speed multiplier (0.0 to 1.0)
 	])
 
 	# === PLAYER OBSERVATIONS (12 values per player) ===
@@ -300,11 +319,14 @@ func set_action(action) -> void:
 	var juke_action = clamp(action["juke"][0], -1.0, 1.0)  # -1=left, +1=right
 
 	# === MOVEMENT (SMOOTHED) ===
+	# Calculate effective max speed with difficulty scaling
+	var effective_max_speed = _get_current_max_speed()
+
 	# Calculate target velocity
 	var move_dir = Vector3(move_x, 0, move_z)
 	if move_dir.length() > 1.0:
 		move_dir = move_dir.normalized()
-	var target_velocity = move_dir * max_speed
+	var target_velocity = move_dir * effective_max_speed
 
 	# Smoothly accelerate towards target velocity
 	var current_horizontal_velocity = Vector3(zombie_body.velocity.x, 0, zombie_body.velocity.z)
@@ -412,6 +434,12 @@ func get_reward() -> float:
 			reward += reward_attack_hit
 			hit_player_this_step = false
 
+	# === BLOCK DESTRUCTION REWARD ===
+	# Small reward for destroying blocks (trains attack behavior, provides static practice targets)
+	if destroyed_block_this_step:
+		reward += reward_block_destroyed
+		destroyed_block_this_step = false
+
 	# === PHASE 5: PACK TACTICS ===
 	if training_phase >= 5:
 		# Reward for coordinated attacks (multiple zombies near same player)
@@ -474,6 +502,35 @@ func _get_health_normalized() -> float:
 	if zombie_body.has_method("get_health"):
 		return clamp(zombie_body.get_health() / 100.0, 0.0, 1.0)
 	return 1.0
+
+
+## Gets current effective max speed with difficulty scaling
+## Zombies get faster the longer they survive (scales from 1.0x to max_speed_multiplier over time)
+func _get_current_max_speed() -> float:
+	if not enable_difficulty_scaling:
+		return max_speed
+
+	# Calculate survival time
+	var current_time = Time.get_ticks_msec() / 1000.0
+	var survival_time = current_time - spawn_time
+
+	# Calculate speed multiplier (1.0 to max_speed_multiplier over time_to_max_speed seconds)
+	var progress = clamp(survival_time / time_to_max_speed, 0.0, 1.0)
+	var speed_multiplier = lerp(1.0, max_speed_multiplier, progress)
+
+	return max_speed * speed_multiplier
+
+
+## Gets current speed multiplier (1.0 to max_speed_multiplier)
+## Useful for visual feedback and debugging
+func get_speed_multiplier() -> float:
+	if not enable_difficulty_scaling:
+		return 1.0
+
+	var current_time = Time.get_ticks_msec() / 1000.0
+	var survival_time = current_time - spawn_time
+	var progress = clamp(survival_time / time_to_max_speed, 0.0, 1.0)
+	return lerp(1.0, max_speed_multiplier, progress)
 
 
 ## Gets balance factor (1.0 = upright, 0.0 = fallen)
@@ -705,6 +762,13 @@ func _on_attack_hit():
 	hit_player_this_step = true
 
 
+## Called when a block is destroyed (by any zombie)
+func _on_block_destroyed(grid_position: Vector3i, destroyer: Node):
+	# Only reward this zombie if it was the destroyer
+	if destroyer == zombie_body:
+		destroyed_block_this_step = true
+
+
 ## Called when zombie falls down
 func _on_fell_down():
 	fell_down = true
@@ -817,6 +881,7 @@ func reset():
 	juke_cooldown = 0.0
 	fell_down = false
 	hit_player_this_step = false
+	destroyed_block_this_step = false
 	damage_taken_this_step = 0.0
 	melee_damage_this_step = 0.0
 	ranged_damage_this_step = 0.0
@@ -843,3 +908,25 @@ func reset():
 
 	# Record new spawn time
 	spawn_time = Time.get_ticks_msec() / 1000.0
+
+
+## Load reward configuration from GlobalGameState
+func _load_rewards_from_global_state():
+	"""Load reward parameters from GlobalGameState to override @export defaults"""
+	if GlobalGameState:
+		reward_move_toward_player = GlobalGameState.reward_move_toward_player
+		reward_attack_hit = GlobalGameState.reward_attack_hit
+		reward_maintain_balance = GlobalGameState.reward_maintain_balance
+		reward_close_proximity = GlobalGameState.reward_close_proximity
+		reward_evasion = GlobalGameState.reward_evasion
+		reward_pack_coordination = GlobalGameState.reward_pack_coordination
+		reward_block_destroyed = GlobalGameState.reward_block_destroyed
+		penalty_fall = GlobalGameState.penalty_fall
+		penalty_stuck = GlobalGameState.penalty_stuck
+		penalty_airborne = GlobalGameState.penalty_airborne
+		penalty_energy_cost = GlobalGameState.penalty_energy_cost
+		penalty_melee_damage = GlobalGameState.penalty_melee_damage
+		penalty_ranged_damage = GlobalGameState.penalty_ranged_damage
+		melee_range_threshold = GlobalGameState.melee_range_threshold
+
+		print("[ZombieAI] ", zombie_body.name if zombie_body else "Unknown", " loaded reward template: ", GlobalGameState.agent_reward_template)

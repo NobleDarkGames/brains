@@ -5,6 +5,7 @@ extends Weapon
 class_name BlockPlacerWeapon
 
 signal block_placed(position: Vector3i)
+signal block_destroyed
 signal placement_failed
 
 # Component references
@@ -45,6 +46,51 @@ func _physics_process(delta: float) -> void:
 			_extend_time = 0.0
 		else:
 			_update_extend_animation()
+
+	# Handle right-click for block destruction (only when equipped and player has authority)
+	if _is_equipped and player and player.is_multiplayer_authority():
+		# Check if pause menu is open (block input if paused)
+		var pause_menu = player.get_node_or_null("HUD/PauseMenu")
+		if pause_menu and pause_menu.visible:
+			return
+
+		# Check for place_block input
+		if Input.is_action_just_pressed("place_block"):
+			if _shot_cooldown > 0:
+				print("[BlockPlacerWeapon] Right-click detected but on cooldown: ", _shot_cooldown)
+			elif _is_extending:
+				print("[BlockPlacerWeapon] Right-click detected but weapon is extending")
+			else:
+				print("[BlockPlacerWeapon] Right-click detected, attempting to destroy block")
+				_try_destroy_block()
+
+
+## Try to destroy a block (right-click action)
+func _try_destroy_block() -> void:
+	print("[BlockPlacerWeapon] _try_destroy_block() called")
+
+	if not block_placer:
+		print("[BlockPlacerWeapon] ERROR: block_placer is null!")
+		return
+
+	print("[BlockPlacerWeapon] Calling block_placer.destroy_block_at_crosshair()")
+	# Try to destroy block at crosshair
+	if block_placer.destroy_block_at_crosshair():
+		# Success! Block destroyed
+		print("[BlockPlacerWeapon] Block destroyed successfully!")
+		_shot_cooldown = weapon_data.fire_rate if weapon_data else 0.3
+		_recoil_time = weapon_data.recoil_duration if weapon_data else 0.1
+
+		# Start extend animation
+		_is_extending = true
+		_extend_time = 0.0
+
+		shot_fired.emit()
+		block_destroyed.emit()
+	else:
+		# Failed to destroy (no block at target)
+		print("[BlockPlacerWeapon] Failed to destroy block")
+		placement_failed.emit()
 
 
 ## Override shoot to place blocks instead
@@ -107,6 +153,7 @@ func equip() -> void:
 	super.equip()
 	_is_extending = false
 	_extend_time = 0.0
+	print("[BlockPlacerWeapon] Weapon equipped! _is_equipped=", _is_equipped)
 
 
 ## Unequip weapon

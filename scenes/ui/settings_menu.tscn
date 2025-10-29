@@ -27,10 +27,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -300.0
-offset_top = -350.0
-offset_right = 300.0
-offset_bottom = 350.0
+offset_left = -400.0
+offset_top = -400.0
+offset_right = 400.0
+offset_bottom = 400.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -45,7 +45,7 @@ offset_right = -20.0
 offset_bottom = -20.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 15
 
 [node name="TitleLabel" type="Label" parent="Panel/VBoxContainer"]
 layout_mode = 2
@@ -56,15 +56,77 @@ vertical_alignment = 1
 [node name="HSeparator" type="HSeparator" parent="Panel/VBoxContainer"]
 layout_mode = 2
 
-[node name="NumZombiesContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="TabContainer" type="TabContainer" parent="Panel/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Game Rules" type="ScrollContainer" parent="Panel/VBoxContainer/TabContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/NumZombiesContainer"]
+[node name="VBoxContainer" type="VBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 15
+
+[node name="SessionLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Game Session"
+
+[node name="LivesContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/LivesContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Player Lives:"
+tooltip_text = "Number of respawns per player"
+
+[node name="LivesSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/LivesContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 10.0
+value = 3.0
+rounded = true
+
+[node name="MaxTimeContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/MaxTimeContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Max Session Time (min):"
+tooltip_text = "Maximum session duration in minutes"
+
+[node name="MaxTimeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/MaxTimeContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 15.0
+max_value = 180.0
+step = 5.0
+value = 45.0
+
+[node name="HSeparator1" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+
+[node name="ZombiesLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Zombies"
+
+[node name="NumZombiesContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/NumZombiesContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Number of Zombies:"
 
-[node name="NumZombiesSpinBox" type="SpinBox" parent="Panel/VBoxContainer/NumZombiesContainer"]
+[node name="NumZombiesSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/NumZombiesContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
@@ -72,16 +134,16 @@ max_value = 100.0
 value = 20.0
 rounded = true
 
-[node name="TrainingPhaseContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="TrainingPhaseContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/TrainingPhaseContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/TrainingPhaseContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Zombie Training Phase:"
 tooltip_text = "1=Locomotion, 2=Navigation, 3=Pursuit, 4=Combat, 5=Pack Tactics"
 
-[node name="TrainingPhaseSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TrainingPhaseContainer"]
+[node name="TrainingPhaseSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/TrainingPhaseContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
@@ -89,18 +151,24 @@ max_value = 5.0
 value = 3.0
 rounded = true
 
-[node name="HSeparator2" type="HSeparator" parent="Panel/VBoxContainer"]
+[node name="HSeparator2" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="PlayerHealthContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="PlayerLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Player Stats"
+
+[node name="PlayerHealthContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/PlayerHealthContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/PlayerHealthContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Player Health:"
 
-[node name="PlayerHealthSpinBox" type="SpinBox" parent="Panel/VBoxContainer/PlayerHealthContainer"]
+[node name="PlayerHealthSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/PlayerHealthContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 10.0
@@ -108,15 +176,15 @@ max_value = 500.0
 step = 10.0
 value = 100.0
 
-[node name="WeaponDamageContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="WeaponDamageContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/WeaponDamageContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/WeaponDamageContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Weapon Damage:"
 
-[node name="WeaponDamageSpinBox" type="SpinBox" parent="Panel/VBoxContainer/WeaponDamageContainer"]
+[node name="WeaponDamageSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/WeaponDamageContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
@@ -124,15 +192,15 @@ max_value = 200.0
 step = 5.0
 value = 25.0
 
-[node name="FireRateContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="FireRateContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/FireRateContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/FireRateContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Fire Rate (seconds):"
 
-[node name="FireRateSpinBox" type="SpinBox" parent="Panel/VBoxContainer/FireRateContainer"]
+[node name="FireRateSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/FireRateContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 0.05
@@ -140,31 +208,37 @@ max_value = 2.0
 step = 0.05
 value = 0.15
 
-[node name="HSeparator3" type="HSeparator" parent="Panel/VBoxContainer"]
+[node name="HSeparator3" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="DangerTimeEnabledContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="DangerTimeLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Danger Time"
+
+[node name="DangerTimeEnabledContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/DangerTimeEnabledContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/DangerTimeEnabledContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Enable Danger Time:"
 tooltip_text = "Periodic horde event where zombies know all player locations"
 
-[node name="DangerTimeEnabledCheckBox" type="CheckBox" parent="Panel/VBoxContainer/DangerTimeEnabledContainer"]
+[node name="DangerTimeEnabledCheckBox" type="CheckBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/DangerTimeEnabledContainer"]
 layout_mode = 2
 button_pressed = true
 
-[node name="NormalTimeContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="NormalTimeContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/NormalTimeContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/NormalTimeContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Normal Time (seconds):"
 
-[node name="NormalTimeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/NormalTimeContainer"]
+[node name="NormalTimeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/NormalTimeContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 60.0
@@ -172,21 +246,547 @@ max_value = 600.0
 step = 10.0
 value = 240.0
 
-[node name="DangerTimeContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="DangerTimeContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="Panel/VBoxContainer/DangerTimeContainer"]
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/DangerTimeContainer"]
 custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 text = "Danger Time (seconds):"
 
-[node name="DangerTimeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/DangerTimeContainer"]
+[node name="DangerTimeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/DangerTimeContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 10.0
 max_value = 300.0
 step = 5.0
 value = 60.0
+
+[node name="Scoring Formula" type="ScrollContainer" parent="Panel/VBoxContainer/TabContainer"]
+visible = false
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 15
+
+[node name="InfoLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+text = "Configure the scoring formula used to rate player performance.
+Total Score = (Combat + Builder + Explorer + Engagement) × (1 + Survival Bonus / 100)"
+autowrap_mode = 3
+
+[node name="HSeparator0" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="CombatLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Combat Scoring"
+
+[node name="KillPointsContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/KillPointsContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Kill Points:"
+tooltip_text = "Points per zombie kill"
+
+[node name="KillPointsSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/KillPointsContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 500.0
+step = 10.0
+value = 100.0
+
+[node name="DangerKillMultiplierContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DangerKillMultiplierContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Danger Kill Multiplier:"
+tooltip_text = "Multiplier for kills during Danger Time"
+
+[node name="DangerKillMultiplierSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DangerKillMultiplierContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 3.0
+step = 0.1
+value = 1.5
+
+[node name="DamageDealtMultiplierContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DamageDealtMultiplierContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Damage Dealt Multiplier:"
+tooltip_text = "Points per damage dealt"
+
+[node name="DamageDealtMultiplierSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DamageDealtMultiplierContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.1
+value = 0.5
+
+[node name="HSeparator1" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="BuilderLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Builder Scoring"
+
+[node name="BlocksPlacedContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/BlocksPlacedContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Blocks Placed Points:"
+tooltip_text = "Points per block placed"
+
+[node name="BlocksPlacedSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/BlocksPlacedContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 15.0
+
+[node name="BlocksDestroyedContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/BlocksDestroyedContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Blocks Destroyed Points:"
+tooltip_text = "Points per block destroyed"
+
+[node name="BlocksDestroyedSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/BlocksDestroyedContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 8.0
+
+[node name="HSeparator2" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="ExplorerLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Explorer Scoring"
+
+[node name="DistanceMultiplierContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DistanceMultiplierContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Distance Multiplier:"
+tooltip_text = "Points per meter traveled"
+
+[node name="DistanceMultiplierSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/DistanceMultiplierContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 10.0
+step = 0.5
+value = 2.0
+
+[node name="UniqueAreasContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/UniqueAreasContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Unique Areas Points:"
+tooltip_text = "Points per unique 10x10m area visited"
+
+[node name="UniqueAreasSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/UniqueAreasContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 25.0
+
+[node name="HSeparator3" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="EngagementLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Engagement & Survival"
+
+[node name="EngagementMultiplierContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/EngagementMultiplierContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Engagement Multiplier:"
+tooltip_text = "Points per damage taken"
+
+[node name="EngagementMultiplierSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/EngagementMultiplierContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1.0
+step = 0.1
+value = 0.3
+
+[node name="EngagementCapContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/EngagementCapContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Engagement Cap:"
+tooltip_text = "Maximum points from damage taken"
+
+[node name="EngagementCapSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/EngagementCapContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1000.0
+step = 50.0
+value = 200.0
+
+[node name="SurvivalCapContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/SurvivalCapContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Survival Bonus Cap:"
+tooltip_text = "Cap on survival time bonus (sqrt of seconds)"
+
+[node name="SurvivalCapSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Scoring Formula/VBoxContainer/SurvivalCapContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 200.0
+step = 10.0
+value = 50.0
+
+[node name="Agent Rewards" type="ScrollContainer" parent="Panel/VBoxContainer/TabContainer"]
+visible = false
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 15
+
+[node name="InfoLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+text = "Configure how zombie AI agents learn through reinforcement learning.
+Choose a template or customize individual reward values."
+autowrap_mode = 3
+
+[node name="HSeparator0" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="TemplateLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Behavior Template"
+
+[node name="TemplateContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/TemplateContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Zombie Behavior:"
+tooltip_text = "Pre-configured reward profiles that influence zombie learning"
+
+[node name="TemplateOptionButton" type="OptionButton" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/TemplateContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+item_count = 6
+selected = 0
+popup/item_0/text = "Balanced"
+popup/item_0/id = 0
+popup/item_1/text = "Wallbreaker"
+popup/item_1/id = 1
+popup/item_2/text = "Hunter"
+popup/item_2/id = 2
+popup/item_3/text = "Berserker"
+popup/item_3/id = 3
+popup/item_4/text = "Tactical"
+popup/item_4/id = 4
+popup/item_5/text = "Pack Hunter"
+popup/item_5/id = 5
+
+[node name="TemplateDescLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "Balanced: Well-rounded zombie behavior with mixed tactics"
+autowrap_mode = 3
+
+[node name="HSeparator1" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="PositiveRewardsLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Positive Rewards"
+
+[node name="AttackHitContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/AttackHitContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Attack Hit:"
+tooltip_text = "Reward for successfully hitting a player"
+
+[node name="AttackHitSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/AttackHitContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 50.0
+step = 1.0
+value = 20.0
+
+[node name="MoveTowardPlayerContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MoveTowardPlayerContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Move Toward Player:"
+tooltip_text = "Reward per meter moved closer to player"
+
+[node name="MoveTowardPlayerSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MoveTowardPlayerContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 5.0
+step = 0.1
+value = 0.5
+
+[node name="CloseProximityContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/CloseProximityContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Close Proximity:"
+tooltip_text = "Reward for being close to player without attacking"
+
+[node name="CloseProximitySpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/CloseProximityContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 5.0
+step = 0.1
+value = 0.3
+
+[node name="EvasionContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EvasionContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Evasion:"
+tooltip_text = "Reward for dodging while in close range"
+
+[node name="EvasionSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EvasionContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 10.0
+step = 0.5
+value = 2.0
+
+[node name="PackCoordinationContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/PackCoordinationContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Pack Coordination:"
+tooltip_text = "Bonus for coordinated attacks with other zombies"
+
+[node name="PackCoordinationSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/PackCoordinationContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 10.0
+step = 0.5
+value = 2.0
+
+[node name="BlockDestroyedContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/BlockDestroyedContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Block Destroyed:"
+tooltip_text = "Reward for destroying blocks"
+
+[node name="BlockDestroyedSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/BlockDestroyedContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 10.0
+step = 0.5
+value = 1.0
+
+[node name="MaintainBalanceContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MaintainBalanceContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Maintain Balance:"
+tooltip_text = "Small reward for staying upright per step"
+
+[node name="MaintainBalanceSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MaintainBalanceContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1.0
+step = 0.05
+value = 0.1
+
+[node name="HSeparator2" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="PenaltiesLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Penalties"
+
+[node name="MeleeDamageContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeDamageContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Melee Damage:"
+tooltip_text = "Penalty per damage from melee (low = willing to trade blows)"
+
+[node name="MeleeDamageSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeDamageContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 5.0
+step = 0.1
+value = 0.3
+
+[node name="RangedDamageContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/RangedDamageContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Ranged Damage:"
+tooltip_text = "Penalty per damage from ranged (high = avoid getting shot)"
+
+[node name="RangedDamageSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/RangedDamageContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 5.0
+step = 0.1
+value = 1.5
+
+[node name="FallContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/FallContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Fall:"
+tooltip_text = "Penalty for falling down (absolute value)"
+
+[node name="FallSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/FallContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 20.0
+step = 1.0
+value = 5.0
+
+[node name="StuckContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/StuckContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Stuck:"
+tooltip_text = "Penalty per step for not moving (absolute value)"
+
+[node name="StuckSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/StuckContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.05
+value = 0.2
+
+[node name="AirborneContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/AirborneContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Airborne:"
+tooltip_text = "Penalty for being in air (discourages spam jumping)"
+
+[node name="AirborneSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/AirborneContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.05
+value = 0.15
+
+[node name="EnergyCostContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EnergyCostContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Energy Cost:"
+tooltip_text = "Energy cost per step at max speed (encourages strategic movement)"
+
+[node name="EnergyCostSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EnergyCostContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+step = 0.05
+value = 0.2
+
+[node name="HSeparator3" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="CombatTuningLabel" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Combat Tuning"
+
+[node name="MeleeRangeContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeRangeContainer"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+text = "Melee Range Threshold:"
+tooltip_text = "Distance threshold to classify damage as melee vs ranged"
+
+[node name="MeleeRangeSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeRangeContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 10.0
+step = 0.5
+value = 3.5
 
 [node name="HSeparator4" type="HSeparator" parent="Panel/VBoxContainer"]
 layout_mode = 2

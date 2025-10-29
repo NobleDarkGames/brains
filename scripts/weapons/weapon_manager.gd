@@ -77,7 +77,7 @@ func try_shoot() -> bool:
 	if not current_weapon or not camera:
 		return false
 
-	if current_weapon.try_shoot(camera):
+	if await current_weapon.try_shoot(camera):
 		weapon_shot.emit(current_weapon)
 		return true
 

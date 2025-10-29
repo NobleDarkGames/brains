@@ -6,7 +6,7 @@ class_name Zombie
 
 signal attack_hit
 signal fell_down
-signal died
+signal died(killer: Node)
 signal damage_taken(amount: float, attacker: Node)
 signal health_changed(new_health: float)
 
@@ -79,6 +79,8 @@ func _physics_process(delta):
 func attack():
 	is_attacking_flag = true
 
+	var hit_something = false
+
 	# Check for players in attack range
 	if attack_area:
 		var bodies = attack_area.get_overlapping_bodies()
@@ -86,7 +88,12 @@ func attack():
 			if body.is_in_group("players"):
 				_hit_player(body)
 				attack_hit.emit()
+				hit_something = true
 				break
+
+	# Check for blocks in attack range (if no player hit)
+	if not hit_something:
+		_try_hit_blocks()
 
 	# Reset attack flag after a short delay
 	await get_tree().create_timer(0.2).timeout
@@ -114,19 +121,68 @@ func _hit_player(player):
 		player.take_damage(damage)
 
 
+## Try to hit blocks in attack range
+func _try_hit_blocks():
+	# Find BlockHealthManager
+	var block_manager = get_tree().get_first_node_in_group("block_health")
+	if not block_manager:
+		# Try to find it by searching game root
+		var game_root = get_tree().root.get_child(0)
+		block_manager = game_root.get_node_or_null("BlockHealthManager")
+
+	if not block_manager:
+		return  # No block manager found
+
+	# Find GridMap
+	var gridmap = get_tree().get_first_node_in_group("gridmap")
+	if not gridmap:
+		for node in get_tree().root.get_children():
+			var gm = node.find_child("GridMap")
+			if gm:
+				gridmap = gm
+				break
+
+	if not gridmap:
+		return  # No gridmap found
+
+	# Raycast forward to find blocks
+	var space_state = get_world_3d().direct_space_state
+	var forward = -global_transform.basis.z
+	var start = global_position + Vector3(0, 1.0, 0)  # Chest height
+	var end = start + forward * attack_radius
+
+	var query = PhysicsRayQueryParameters3D.create(start, end)
+	var result = space_state.intersect_ray(query)
+
+	if result and result.collider == gridmap:
+		# Hit the gridmap! Find which cell
+		var hit_pos = result.position
+		var grid_pos = gridmap.local_to_map(gridmap.to_local(hit_pos))
+
+		# Check if there's actually a block there
+		if gridmap.get_cell_item(grid_pos) != GridMap.INVALID_CELL_ITEM:
+			# Damage the block
+			var destroyed = block_manager.damage_block(grid_pos, int(damage), self)
+			if destroyed:
+				attack_hit.emit()  # Treat block destruction like player hit
+
+
 ## Take damage (local)
+var last_attacker: Node = null  # Track who last damaged this zombie
+
 func take_damage(amount: float, attacker: Node = null):
 	health -= amount
 	health = max(0, health)
 
-	print("[Zombie] ", name, " took ", amount, " damage. Health: ", health)
+	# Track the attacker
+	if attacker:
+		last_attacker = attacker
 
 	# Emit signals for AI controller and health bar
 	damage_taken.emit(amount, attacker)
 	health_changed.emit(health)
 
 	if health <= 0:
-		print("[Zombie] ", name, " health <= 0, calling die()")
 		die()
 
 
@@ -153,20 +209,23 @@ func take_damage_rpc(amount: float, from_peer: int):
 
 ## Die
 func die():
-	print("[Zombie] ", name, " died! Emitting signal. continuous_training=", continuous_training)
-
 	# Spawn block drops
 	spawn_block_drops()
 
-	died.emit()
+	# Find the last attacker (player who killed this zombie)
+	var killer: Node = null
+	var all_players = get_tree().get_nodes_in_group("players")
+	if last_attacker and all_players.has(last_attacker):
+		killer = last_attacker
+
+	died.emit(killer)
 
 	if continuous_training:
 		# Don't destroy - let AI controller handle respawn via reset()
 		# The zombie will be reset when the episode ends
-		print("[Zombie] ", name, " waiting for AI controller to reset")
+		pass
 	else:
 		# Destroy zombie (for non-training gameplay)
-		print("[Zombie] ", name, " queue_free()")
 		queue_free()
 
 
@@ -204,11 +263,14 @@ func spawn_block_drops() -> void:
 	var box_mesh = BoxMesh.new()
 	box_mesh.size = Vector3(0.4, 0.4, 0.4)
 
-	# Create material
+	# Create cardboard material to match placed blocks
 	var material = StandardMaterial3D.new()
-	material.albedo_color = Color(0.7, 0.65, 0.6, 1)  # Block color
-	material.metallic = 0.3
-	material.roughness = 0.6
+	material.albedo_color = Color(0.45, 0.38, 0.28, 1)  # Darker tan/brown cardboard
+	material.metallic = 0.0
+	material.roughness = 0.95
+	material.rim_enabled = true
+	material.rim = 0.3
+	material.rim_tint = 0.5
 	box_mesh.material = material
 
 	mesh_instance.mesh = box_mesh
@@ -243,7 +305,6 @@ func set_spawn_position(new_spawn_pos: Vector3):
 
 ## Reset zombie to spawn
 func reset():
-	print("[Zombie] ", name, " reset() called. Respawning at ", spawn_position)
 	global_position = spawn_position
 	rotation = spawn_rotation
 	velocity = Vector3.ZERO
@@ -251,7 +312,6 @@ func reset():
 	is_attacking_flag = false
 	upright = true
 	health_changed.emit(health)
-	print("[Zombie] ", name, " respawned with ", health, " health")
 
 
 ## Reset with random spawn position (for training variety)

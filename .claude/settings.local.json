@@ -19,7 +19,13 @@
       "WebFetch(domain:www.gdquest.com)",
       "Read(//tmp/**)",
       "WebFetch(domain:arxiv.org)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "WebFetch(domain:7daystodie.fandom.com)",
+      "WebFetch(domain:www.gamedeveloper.com)",
+      "WebFetch(domain:www.designthegame.com)",
+      "WebFetch(domain:playercounter.com)",
+      "WebFetch(domain:tryevidence.com)",
+      "WebFetch(domain:arcaderage.co)"
     ],
     "deny": [],
     "ask": []

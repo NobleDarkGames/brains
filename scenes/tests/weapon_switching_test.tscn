@@ -1,0 +1,86 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/weapon_switching_test.gd" id="1_test_script"]
+[ext_resource type="PackedScene" uid="uid://bpx8r4j6nan2q" path="res://scenes/characters/fps_player.tscn" id="2_player"]
+[ext_resource type="PackedScene" uid="uid://b8h3m5n2qaq1r" path="res://scenes/characters/zombie.tscn" id="3_zombie"]
+[ext_resource type="Script" path="res://scripts/weapons/weapon_manager.gd" id="4_weapon_manager"]
+[ext_resource type="Script" path="res://scripts/weapons/rifle_weapon.gd" id="5_rifle_weapon"]
+[ext_resource type="Resource" path="res://resources/weapons/rifle.tres" id="6_rifle_resource"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="Resource" id="Resource_rifle2"]
+script = ExtResource("6_rifle_resource")
+weapon_name = "Heavy Rifle"
+weapon_id = 1
+damage = 30.0
+fire_rate = 0.2
+max_range = 300.0
+recoil_duration = 0.15
+recoil_strength = 0.15
+bob_frequency = 1.8
+bob_amplitude = 0.06
+weapon_position = Vector3(0.3, -0.25, -0.5)
+is_hitscan = true
+collision_mask = 4294967295
+
+[sub_resource type="Resource" id="Resource_rifle3"]
+script = ExtResource("6_rifle_resource")
+weapon_name = "Sniper Rifle"
+weapon_id = 2
+damage = 35.0
+fire_rate = 0.4
+max_range = 500.0
+recoil_duration = 0.2
+recoil_strength = 0.2
+bob_frequency = 1.5
+bob_amplitude = 0.04
+weapon_position = Vector3(0.3, -0.25, -0.5)
+is_hitscan = true
+collision_mask = 4294967295
+
+[node name="WeaponSwitchingTest" type="Node3D"]
+script = ExtResource("1_test_script")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+use_weapon_system = true
+
+[node name="WeaponManager" type="Node" parent="Player"]
+script = ExtResource("4_weapon_manager")
+
+[node name="Rifle1" type="Node3D" parent="Player/Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+script = ExtResource("5_rifle_weapon")
+weapon_data = ExtResource("6_rifle_resource")
+
+[node name="Rifle2" type="Node3D" parent="Player/Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+visible = false
+script = ExtResource("5_rifle_weapon")
+weapon_data = SubResource("Resource_rifle2")
+
+[node name="Rifle3" type="Node3D" parent="Player/Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+visible = false
+script = ExtResource("5_rifle_weapon")
+weapon_data = SubResource("Resource_rifle3")
+
+[node name="Zombie" parent="." instance=ExtResource("3_zombie")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 5, 0)
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("BoxMesh_floor")

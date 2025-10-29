@@ -135,7 +135,8 @@ func _training_process():
 	else:
 		# Debug why we're not accumulating time
 		if debug_frame_count % 120 == 0:
-			print("[SYNC DEBUG] NOT accumulating time. connected=", connected, " agents=", agents_training.size())
+			#print("[SYNC DEBUG] NOT accumulating time. connected=", connected, " agents=", agents_training.size())
+			pass
 
 
 ## Sample current rewards and survival time from all agents

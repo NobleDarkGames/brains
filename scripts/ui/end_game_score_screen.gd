@@ -1,0 +1,69 @@
+extends CanvasLayer
+## End game score screen showing all players' final rankings
+## Displayed when session timer expires or manual quit
+
+# Preload the player score card scene
+const PlayerScoreCard = preload("res://scenes/ui/player_score_card.tscn")
+
+@onready var duration_label: Label = $Panel/VBoxContainer/DurationLabel
+@onready var cards_container: VBoxContainer = $Panel/VBoxContainer/ScrollContainer/PlayerCardsContainer
+@onready var scroll_container: ScrollContainer = $Panel/VBoxContainer/ScrollContainer
+
+
+func _ready():
+	hide()
+
+
+func show_end_screen(session_duration: float, max_duration: float, results: Array) -> void:
+	"""
+	Display the end game screen with all player results
+	results is an Array of Dictionaries with keys: player_id, player_name, score, score_breakdown
+	"""
+	# Update duration
+	duration_label.text = "Session Duration: %s / %s" % [
+		_format_time(session_duration),
+		_format_time(max_duration)
+	]
+
+	# Clear existing cards
+	for child in cards_container.get_children():
+		child.queue_free()
+
+	# Create a card for each player (results should already be sorted by score)
+	for i in range(results.size()):
+		var result: Dictionary = results[i]
+		var card := PlayerScoreCard.instantiate()
+		cards_container.add_child(card)
+
+		# Set card data (rank is 1-indexed)
+		card.set_player_data(
+			i + 1,
+			result.get("player_name", "Unknown Player"),
+			result.get("score_breakdown", {})
+		)
+
+	# Reset scroll position
+	scroll_container.scroll_vertical = 0
+
+	# Show the screen
+	show()
+
+	# Release mouse for UI interaction
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_return_to_menu_pressed() -> void:
+	"""Return to main menu"""
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+
+func _on_play_again_pressed() -> void:
+	"""Reload the current game scene to play again"""
+	get_tree().reload_current_scene()
+
+
+func _format_time(seconds: float) -> String:
+	"""Format time in MM:SS format"""
+	var mins: int = int(seconds / 60.0)
+	var secs: int = int(seconds) % 60
+	return "%02d:%02d" % [mins, secs]

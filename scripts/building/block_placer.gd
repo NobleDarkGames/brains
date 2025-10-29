@@ -19,6 +19,9 @@ var last_preview_pos: Vector3i = Vector3i(-9999, -9999, -9999)
 # Inventory reference
 var inventory: PlayerInventory = null
 
+# Block health manager reference
+var block_health_manager: BlockHealthManager = null
+
 
 func _ready() -> void:
 	# Auto-detect camera from parent player
@@ -39,6 +42,15 @@ func _ready() -> void:
 	if not gridmap:
 		var root = get_tree().root
 		gridmap = _find_gridmap_in_tree(root)
+
+	# Auto-detect BlockHealthManager from scene
+	if not block_health_manager:
+		var game_root = get_tree().get_first_node_in_group("game_root")
+		if not game_root:
+			game_root = get_tree().root.get_child(0)  # Fallback to first child
+		block_health_manager = game_root.get_node_or_null("BlockHealthManager")
+		if not block_health_manager:
+			push_warning("BlockPlacer: BlockHealthManager not found!")
 
 	if not gridmap:
 		push_error("BlockPlacer: GridMap not assigned!")
@@ -71,21 +83,35 @@ func _create_default_mesh_library() -> void:
 
 	var meshlib := MeshLibrary.new()
 
-	# Create a simple gray cube mesh
+	# Create cardboard/plywood block mesh
+	# Make visual mesh slightly smaller than collision to show gaps between blocks
 	var box_mesh := BoxMesh.new()
 	var block_scale := GlobalGameState.block_size
-	box_mesh.size = Vector3(block_scale, block_scale, block_scale)
+	var visual_scale = block_scale * 0.98  # 2% smaller to create visible borders
+	box_mesh.size = Vector3(visual_scale, visual_scale, visual_scale)
 
-	# Create material with better PBR properties
+	# Create cardboard/plywood material
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.55, 0.57, 0.6, 1)
-	material.metallic = 0.2
-	material.roughness = 0.75
+
+	# Darker tan/brown color for cardboard appearance
+	material.albedo_color = Color(0.45, 0.38, 0.28, 1)
+
+	# No metallic - cardboard is not reflective
+	material.metallic = 0.0
+	material.metallic_specular = 0.0
+
+	# Very rough/matte surface
+	material.roughness = 0.95
+
+	# Subtle rim lighting for edge definition
 	material.rim_enabled = true
-	material.rim = 0.4
-	material.rim_tint = 0.3
+	material.rim = 0.3
+	material.rim_tint = 0.5
+
+	# Ambient occlusion for depth in corners
 	material.ao_enabled = true
-	material.ao_light_affect = 0.6
+	material.ao_light_affect = 0.5
+
 	box_mesh.material = material
 
 	# Create collision shape
@@ -143,6 +169,11 @@ func place_block(world_position: Vector3, block_type: int = -1, grid_position: V
 
 	# Place the block
 	gridmap.set_cell_item(grid_pos, block_type)
+
+	# Register block with health manager
+	if block_health_manager:
+		block_health_manager.register_block(grid_pos, block_type)
+
 	block_placed.emit(grid_pos, block_type)
 	return true
 
@@ -163,6 +194,75 @@ func remove_block(world_position: Vector3) -> bool:
 	# Remove the block
 	gridmap.set_cell_item(grid_pos, GridMap.INVALID_CELL_ITEM)
 	block_removed.emit(grid_pos)
+	return true
+
+
+## Destroy a block at crosshair with 50% chance of returning it to inventory
+## Returns true if a block was successfully destroyed
+func destroy_block_at_crosshair() -> bool:
+	print("[BlockPlacer] destroy_block_at_crosshair() called")
+
+	if not gridmap:
+		print("[BlockPlacer] ERROR: gridmap is null!")
+		return false
+
+	if not camera:
+		print("[BlockPlacer] ERROR: camera is null!")
+		return false
+
+	var target := get_target_position()
+	if not target.hit:
+		print("[BlockPlacer] No target hit by raycast")
+		return false
+
+	print("[BlockPlacer] Raycast hit: ", target.hit_object.name if target.hit_object else "null")
+
+	# Check if we hit the gridmap
+	if target.hit_object != gridmap:
+		print("[BlockPlacer] Did not hit gridmap, hit: ", target.hit_object.name)
+		return false
+
+	print("[BlockPlacer] Hit gridmap at position: ", target.hit_position)
+
+	# Get the grid position of the block we hit
+	# Use the hit position minus a small offset in the normal direction
+	# to get the cell we actually hit (not the adjacent one)
+	var cell_size := GlobalGameState.block_size
+	var hit_cell_center: Vector3 = target.hit_position - (target.normal * (cell_size * 0.1))
+	var grid_pos: Vector3i = gridmap.local_to_map(gridmap.to_local(hit_cell_center))
+
+	print("[BlockPlacer] Grid position: ", grid_pos)
+
+	# Check if there's actually a block there
+	var existing_item := gridmap.get_cell_item(grid_pos)
+	print("[BlockPlacer] Cell item at grid pos: ", existing_item)
+
+	if existing_item == GridMap.INVALID_CELL_ITEM:
+		print("[BlockPlacer] No block at grid position")
+		return false  # No block to destroy
+
+	print("[BlockPlacer] Block found! Destroying...")
+
+	# Remove the block from gridmap
+	gridmap.set_cell_item(grid_pos, GridMap.INVALID_CELL_ITEM)
+
+	# Unregister from health manager
+	if block_health_manager:
+		block_health_manager.call_deferred("unregister_block", grid_pos)
+
+	# 50% chance to return block to inventory
+	var got_refund = randf() < 0.5
+	if got_refund:
+		if inventory:
+			inventory.add_blocks(1)
+			print("[BlockPlacer] Block returned to inventory")
+		else:
+			print("[BlockPlacer] Refund rolled but inventory is null")
+	else:
+		print("[BlockPlacer] No refund this time")
+
+	block_removed.emit(grid_pos)
+	print("[BlockPlacer] Block destroyed successfully!")
 	return true
 
 

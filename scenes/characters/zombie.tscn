@@ -6,8 +6,8 @@
 [ext_resource type="Script" uid="uid://0f2l63s7pemg" path="res://scripts/characters/zombie_arm_physics.gd" id="4_arm_physics"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
-radius = 0.8
-height = 3.0
+radius = 0.6
+height = 2.25
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
 albedo_color = Color(0.25, 0.75, 0.3, 1)
@@ -23,8 +23,8 @@ ao_light_affect = 0.5
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_1"]
 material = SubResource("StandardMaterial3D_1")
-radius = 0.6
-height = 2.5
+radius = 0.45
+height = 1.875
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_face"]
 transparency = 1
@@ -33,16 +33,15 @@ texture_filter = 0
 
 [sub_resource type="QuadMesh" id="QuadMesh_face"]
 material = SubResource("StandardMaterial3D_face")
-size = Vector2(0.8, 0.8)
+size = Vector2(0.6, 0.6)
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_arm"]
-radius = 0.08
-height = 0.6
+radius = 0.06
+height = 0.45
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_c44uy"]
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_1"]
-radius = 1.2
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_c44uy"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_zombie"]
 properties/0/path = NodePath(".:position")
@@ -79,32 +78,32 @@ corner_radius_bottom_left = 2
 script = ExtResource("1_zombie_script")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 shape = SubResource("CapsuleShape3D_1")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 mesh = SubResource("CapsuleMesh_1")
 
 [node name="ZombieFace" type="MeshInstance3D" parent="."]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.60216755, 1.636, 0)
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.45162566, 1.227, 0)
 mesh = SubResource("QuadMesh_face")
 
 [node name="LeftArm" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 1.6260402, -0.6926916)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.21953015, -0.5195187)
 linear_damp = 0.8
 angular_damp = 2.0
 script = ExtResource("4_arm_physics")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="LeftArm"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, -0.3, 0)
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, -0.225, 0)
 shape = SubResource("CapsuleShape3D_arm")
 
 [node name="ArmMesh" type="MeshInstance3D" parent="LeftArm"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.225, 0)
 
 [node name="LeftArmMeshCapsule" type="MeshInstance3D" parent="LeftArm/ArmMesh"]
-transform = Transform3D(0.15, 0, 0, 0, 0.5, 0, 0, 0, 0.15, 0, 0, 0)
+transform = Transform3D(0.225, 0, 0, 0, 0.6, 0, 0, 0, 0.225, -0.22125, -0.2625, -0.06675)
 mesh = SubResource("CapsuleMesh_c44uy")
 
 [node name="PinJoint3D" type="PinJoint3D" parent="LeftArm"]
@@ -112,20 +111,20 @@ node_a = NodePath("..")
 node_b = NodePath("../..")
 
 [node name="RightArm" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 1.6141038, 0.6567086)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.21057785, 0.49253145)
 linear_damp = 0.8
 angular_damp = 2.0
 script = ExtResource("4_arm_physics")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RightArm"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, -0.3, 0)
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, -0.225, 0)
 shape = SubResource("CapsuleShape3D_arm")
 
 [node name="ArmMesh" type="MeshInstance3D" parent="RightArm"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.225, 0)
 
 [node name="RightArmMeshCapsule" type="MeshInstance3D" parent="RightArm/ArmMesh"]
-transform = Transform3D(0.15, 0, 0, 0, 0.5, 0, 0, 0, 0.15, 0, 0, 0)
+transform = Transform3D(0.225, 0, 0, 0, 0.6, 0, 0, 0, 0.225, 0, -0.2625, 0.111)
 mesh = SubResource("CapsuleMesh_c44uy")
 
 [node name="PinJoint3D" type="PinJoint3D" parent="RightArm"]
@@ -133,10 +132,11 @@ node_a = NodePath("..")
 node_b = NodePath("../..")
 
 [node name="AttackArea" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.60216755, 1.636, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45162566, 1.227, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AttackArea"]
-shape = SubResource("SphereShape3D_1")
+transform = Transform3D(0.975, 0, 0, 0, 0.975, 0, 0, 0, 0.975, 0.24534774, -0.38886293, 0)
+shape = SubResource("CapsuleShape3D_c44uy")
 
 [node name="AIController" type="Node3D" parent="."]
 script = ExtResource("2_ai_script")
@@ -148,7 +148,7 @@ delta_interval = 0.1
 replication_config = SubResource("SceneReplicationConfig_zombie")
 
 [node name="HealthBarPivot" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
 
 [node name="Sprite3D" type="Sprite3D" parent="HealthBarPivot"]
 pixel_size = 0.0025
