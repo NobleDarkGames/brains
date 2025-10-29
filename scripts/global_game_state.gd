@@ -136,7 +136,7 @@ func export_training_config(file_path: String = "training_config.json") -> bool:
 		},
 		"session": {
 			"monitor_sessions": true,  # Monitor game session start/end
-			"restart_gdrl_on_end": false  # Don't restart GDRL by default
+			"restart_gdrl_on_end": true  # Restart GDRL on session end (clean training runs)
 		}
 	}
 

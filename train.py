@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Training Launcher for Godot RL Zombie AI
-Manages GDRL server and Godot game synchronization
+GDRL Server Manager for Godot RL Training
+Manages GDRL server while you keep Godot Editor running manually
 """
 
 import subprocess
@@ -25,19 +25,19 @@ class Color:
     END = '\033[0m'
 
 
-class TrainingLauncher:
-    """Manages GDRL server and Godot game processes"""
+class GDRLManager:
+    """Manages GDRL server process and monitors game session boundaries"""
 
     def __init__(self, config: Dict[str, Any]):
         self.config = config
         self.gdrl_process: Optional[subprocess.Popen] = None
-        self.godot_process: Optional[subprocess.Popen] = None
         self.running = True
         self.last_marker_check = 0
         self.last_session_event = None
+        self.game_session_active = False
 
         # Session handling config
-        self.restart_on_session_end = config.get('session', {}).get('restart_gdrl_on_end', False)
+        self.restart_on_session_end = config.get('session', {}).get('restart_gdrl_on_end', True)
         self.monitor_sessions = config.get('session', {}).get('monitor_sessions', True)
 
         # Register signal handlers for graceful shutdown
@@ -144,62 +144,24 @@ class TrainingLauncher:
         except FileNotFoundError:
             self._print_status("Error: 'gdrl' command not found", "error")
             self._print_status("Make sure godot-rl is installed in your venv", "warning")
+            self._print_status("Run: source .venv/bin/activate", "info")
             return False
         except Exception as e:
             self._print_status(f"Failed to start GDRL: {e}", "error")
             return False
 
-    def start_godot(self) -> bool:
-        """Start Godot game"""
-        self._print_header("Starting Godot")
+    def monitor_process(self):
+        """Monitor GDRL process and game session boundaries"""
+        self._print_header("GDRL Server Running")
+        self._print_status("Keep your Godot Editor running", "info")
+        self._print_status("Start your game scene to begin training", "info")
 
-        game = self.config.get('game', {})
-        mode = game.get('mode', 'editor')
-        scene = game.get('scene', 'res://scenes/game/multiplayer_fps_game.tscn')
-        executable = game.get('executable', 'godot')
-
-        # Build Godot command
-        if mode == 'editor':
-            cmd = [executable, '--editor', scene]
-            self._print_status(f"Mode: Godot Editor", "info")
-        elif mode == 'exported':
-            cmd = [executable]
-            self._print_status(f"Mode: Exported game", "info")
-        else:  # headless
-            cmd = [executable, '--headless', scene]
-            self._print_status(f"Mode: Headless", "info")
-
-        self._print_status(f"Scene: {scene}", "info")
-        self._print_status(f"Command: {' '.join(cmd)}", "info")
-
-        try:
-            self.godot_process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-                bufsize=1
-            )
-
-            self._print_status("Godot process started", "success")
-            return True
-
-        except FileNotFoundError:
-            self._print_status(f"Error: '{executable}' command not found", "error")
-            return False
-        except Exception as e:
-            self._print_status(f"Failed to start Godot: {e}", "error")
-            return False
-
-    def monitor_processes(self):
-        """Monitor both processes and handle crashes"""
-        self._print_header("Training Session Active")
-        self._print_status("Press Ctrl+C to stop training", "info")
         if self.monitor_sessions:
             self._print_status("Monitoring game session boundaries", "info")
         if self.restart_on_session_end:
             self._print_status("GDRL will restart on session end", "warning")
-        self._print_status("Monitoring processes...", "info")
+
+        self._print_status("Press Ctrl+C to stop GDRL server", "info")
 
         while self.running:
             time.sleep(2)
@@ -210,29 +172,21 @@ class TrainingLauncher:
 
             # Check GDRL process
             if self.gdrl_process and self.gdrl_process.poll() is not None:
-                self._print_status("GDRL server has stopped", "error")
-                self._handle_crash('GDRL')
-                break
-
-            # Check Godot process
-            if self.godot_process and self.godot_process.poll() is not None:
-                self._print_status("Godot process has stopped", "error")
-                self._handle_crash('Godot')
+                self._print_status("GDRL server has stopped unexpectedly", "error")
+                self._handle_crash()
                 break
 
     def _check_session_markers(self):
         """Check for game session markers from Godot"""
-        # Only check every 2 seconds to avoid excessive file I/O
         current_time = time.time()
         if current_time - self.last_marker_check < 2:
             return
         self.last_marker_check = current_time
 
         # Try to find marker file in Godot user:// directory
-        # Typical paths: ~/.local/share/godot/app_userdata/[project_name]/
         marker_paths = [
             Path.home() / ".local/share/godot/app_userdata/brains/training_marker.json",
-            Path("training_marker.json"),  # Fallback to current directory
+            Path("training_marker.json"),
         ]
 
         marker_file = None
@@ -242,14 +196,13 @@ class TrainingLauncher:
                 break
 
         if not marker_file:
-            return  # No marker file found yet
+            return
 
         try:
             with open(marker_file, 'r') as f:
                 marker_data = json.load(f)
 
             event = marker_data.get('event')
-            timestamp = marker_data.get('timestamp')
 
             # Avoid processing the same event twice
             if event == self.last_session_event:
@@ -265,34 +218,43 @@ class TrainingLauncher:
                 self._handle_checkpoint_request(marker_data)
 
         except (json.JSONDecodeError, IOError):
-            pass  # Ignore malformed or inaccessible marker files
+            pass
 
     def _handle_session_start(self, marker_data: Dict):
         """Handle game session start"""
-        self._print_status("Game session started", "success")
+        self.game_session_active = True
+        self._print_status("Game session started - zombies training!", "success")
 
     def _handle_session_end(self, marker_data: Dict):
         """Handle game session end"""
+        self.game_session_active = False
         self._print_status("Game session ended", "warning")
 
         # Show session results if available
         results = marker_data.get('data', [])
         if results:
             self._print_status(f"Session completed with {len(results)} players", "info")
+            # Show top score
+            if results:
+                top_player = results[0]
+                self._print_status(
+                    f"Winner: {top_player['player_name']} with {top_player['score']:.0f} points",
+                    "success"
+                )
 
         # Optionally restart GDRL
         if self.restart_on_session_end:
             self._print_status("Restarting GDRL server for new session...", "warning")
             self._restart_gdrl()
+        else:
+            self._print_status("GDRL continues running - start another game session", "info")
 
     def _handle_checkpoint_request(self, marker_data: Dict):
         """Handle checkpoint save request"""
         self._print_status("Checkpoint requested by game", "info")
-        # GDRL typically handles checkpoints automatically
-        # This is just for logging/awareness
 
     def _restart_gdrl(self):
-        """Restart GDRL server without stopping Godot"""
+        """Restart GDRL server"""
         # Stop current GDRL
         if self.gdrl_process:
             self._print_status("Stopping GDRL server...", "info")
@@ -308,111 +270,73 @@ class TrainingLauncher:
 
         # Restart GDRL
         if self.start_gdrl():
-            self._print_status("GDRL server restarted successfully", "success")
+            self._print_status("GDRL server restarted - ready for next session", "success")
         else:
             self._print_status("Failed to restart GDRL server", "error")
             self.running = False
 
-    def _handle_crash(self, process_name: str):
-        """Handle process crash with user prompt"""
-        self._print_header(f"{process_name} Process Stopped")
+    def _handle_crash(self):
+        """Handle GDRL crash with user prompt"""
+        self._print_header("GDRL Server Stopped")
 
-        # Show last output if available
-        if process_name == 'GDRL' and self.gdrl_process:
+        if self.gdrl_process:
             returncode = self.gdrl_process.returncode
             self._print_status(f"Exit code: {returncode}", "error")
-        elif process_name == 'Godot' and self.godot_process:
-            returncode = self.godot_process.returncode
-            self._print_status(f"Exit code: {returncode}", "error")
 
-        # Prompt user
         print(f"\n{Color.YELLOW}What would you like to do?{Color.END}")
-        print(f"  {Color.BOLD}1{Color.END} - Restart both processes")
-        print(f"  {Color.BOLD}2{Color.END} - Stop everything and exit")
-        print(f"  {Color.BOLD}3{Color.END} - View logs (not implemented)")
+        print(f"  {Color.BOLD}1{Color.END} - Restart GDRL server")
+        print(f"  {Color.BOLD}2{Color.END} - Exit")
 
         while True:
             try:
                 choice = input(f"\n{Color.BOLD}Choice [1-2]:{Color.END} ").strip()
                 if choice == '1':
-                    self._print_status("Restarting processes...", "info")
-                    self.shutdown(silent=True)
-                    time.sleep(2)
-                    self.run()
+                    self._print_status("Restarting GDRL server...", "info")
+                    if self.start_gdrl():
+                        self.monitor_process()
                     break
                 elif choice == '2':
-                    self._print_status("Shutting down...", "info")
+                    self._print_status("Exiting...", "info")
                     self.shutdown()
                     break
-                elif choice == '3':
-                    self._print_status("Log viewing not yet implemented", "warning")
-                    continue
                 else:
                     print(f"{Color.RED}Invalid choice. Please enter 1 or 2.{Color.END}")
             except (EOFError, KeyboardInterrupt):
                 print()
-                self._print_status("Shutting down...", "info")
+                self._print_status("Exiting...", "info")
                 self.shutdown()
                 break
 
-    def shutdown(self, silent: bool = False):
-        """Gracefully shutdown both processes"""
-        if not silent:
-            self._print_header("Shutting Down")
-
+    def shutdown(self):
+        """Gracefully shutdown GDRL process"""
+        self._print_header("Shutting Down")
         self.running = False
 
-        # Stop Godot
-        if self.godot_process:
-            if not silent:
-                self._print_status("Stopping Godot...", "info")
-            try:
-                self.godot_process.terminate()
-                self.godot_process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                if not silent:
-                    self._print_status("Force killing Godot...", "warning")
-                self.godot_process.kill()
-            if not silent:
-                self._print_status("Godot stopped", "success")
-
-        # Stop GDRL
         if self.gdrl_process:
-            if not silent:
-                self._print_status("Stopping GDRL server...", "info")
+            self._print_status("Stopping GDRL server...", "info")
             try:
                 self.gdrl_process.terminate()
                 self.gdrl_process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                if not silent:
-                    self._print_status("Force killing GDRL...", "warning")
+                self._print_status("Force killing GDRL...", "warning")
                 self.gdrl_process.kill()
-            if not silent:
-                self._print_status("GDRL server stopped", "success")
+            self._print_status("GDRL server stopped", "success")
 
-        if not silent:
-            self._print_status("Shutdown complete", "success")
+        self._print_status("You can now close Godot Editor if desired", "info")
+        self._print_status("Shutdown complete", "success")
 
     def run(self):
         """Main execution flow"""
-        self._print_header("Godot RL Training Launcher")
+        self._print_header("GDRL Server Manager")
+        self._print_status("This script manages GDRL while you control Godot Editor", "info")
 
         # Start GDRL server
         if not self.start_gdrl():
             self._print_status("Failed to start GDRL server", "error")
             return False
 
-        # Give GDRL a moment to fully initialize
-        time.sleep(1)
-
-        # Start Godot
-        if not self.start_godot():
-            self._print_status("Failed to start Godot", "error")
-            self.shutdown()
-            return False
-
-        # Monitor processes
-        self.monitor_processes()
+        # Monitor GDRL process
+        self.monitor_process()
 
         return True
 
@@ -431,14 +355,9 @@ def load_config(config_path: Path) -> Dict[str, Any]:
                 'max_episode_steps': 100000,
                 'visualization': False
             },
-            'game': {
-                'mode': 'editor',  # 'editor', 'exported', or 'headless'
-                'scene': 'res://scenes/game/multiplayer_fps_game.tscn',
-                'executable': 'godot'
-            },
             'session': {
-                'monitor_sessions': True,  # Monitor game session start/end events
-                'restart_gdrl_on_end': False  # Restart GDRL when game session ends
+                'monitor_sessions': True,
+                'restart_gdrl_on_end': True  # Default to restarting on session end
             }
         }
 
@@ -446,15 +365,21 @@ def load_config(config_path: Path) -> Dict[str, Any]:
 def main():
     """Main entry point"""
     parser = argparse.ArgumentParser(
-        description='Launch GDRL server and Godot for training',
+        description='Manage GDRL server for Godot RL training',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+Workflow:
+  1. Run this script: python train.py
+  2. Open Godot Editor manually
+  3. Play your game scene to start training
+  4. GDRL restarts automatically on session end (configurable)
+  5. Press Ctrl+C here to stop GDRL server
+
 Examples:
   python train.py                     # Use config file or defaults
   python train.py --config train.json # Use specific config file
-  python train.py --editor            # Force Godot Editor mode
-  python train.py --exported          # Force exported game mode
   python train.py --speedup 8         # Override speedup setting
+  python train.py --no-restart        # Don't restart GDRL on session end
         """
     )
 
@@ -466,33 +391,21 @@ Examples:
     )
 
     parser.add_argument(
-        '--editor',
-        action='store_true',
-        help='Launch Godot in editor mode'
-    )
-
-    parser.add_argument(
-        '--exported',
-        action='store_true',
-        help='Launch exported game executable'
-    )
-
-    parser.add_argument(
-        '--headless',
-        action='store_true',
-        help='Launch Godot in headless mode'
-    )
-
-    parser.add_argument(
         '--speedup',
         type=int,
         help='Override training speedup multiplier'
     )
 
     parser.add_argument(
-        '--scene',
-        type=str,
-        help='Override scene path'
+        '--no-restart',
+        action='store_true',
+        help='Do not restart GDRL on session end'
+    )
+
+    parser.add_argument(
+        '--no-monitor',
+        action='store_true',
+        help='Do not monitor session boundaries'
     )
 
     args = parser.parse_args()
@@ -501,22 +414,18 @@ Examples:
     config = load_config(args.config)
 
     # Apply command-line overrides
-    if args.editor:
-        config['game']['mode'] = 'editor'
-    elif args.exported:
-        config['game']['mode'] = 'exported'
-    elif args.headless:
-        config['game']['mode'] = 'headless'
-
     if args.speedup:
         config['training']['speedup'] = args.speedup
 
-    if args.scene:
-        config['game']['scene'] = args.scene
+    if args.no_restart:
+        config['session']['restart_gdrl_on_end'] = False
 
-    # Create and run launcher
-    launcher = TrainingLauncher(config)
-    launcher.run()
+    if args.no_monitor:
+        config['session']['monitor_sessions'] = False
+
+    # Create and run manager
+    manager = GDRLManager(config)
+    manager.run()
 
 
 if __name__ == '__main__':
