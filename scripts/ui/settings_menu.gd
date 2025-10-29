@@ -175,6 +175,9 @@ const REWARD_TEMPLATES = {
 
 
 func _ready():
+	# Ensure mouse is visible for menu interaction
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 	# Connect template selection signal
 	template_option_button.item_selected.connect(_on_template_selected)
 
