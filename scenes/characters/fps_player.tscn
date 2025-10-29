@@ -10,6 +10,8 @@
 [ext_resource type="Resource" path="res://resources/weapons/stick.tres" id="8_stick_resource"]
 [ext_resource type="Script" uid="uid://fn7ego1lc2ui" path="res://scripts/weapons/block_placer_weapon.gd" id="9_block_placer_weapon"]
 [ext_resource type="Resource" path="res://resources/weapons/block_placer.tres" id="10_block_placer_resource"]
+[ext_resource type="Script" path="res://scripts/inventory/player_inventory.gd" id="13_player_inventory"]
+[ext_resource type="Script" path="res://scripts/ui/block_counter_ui.gd" id="14_block_counter_ui"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 height = 2.4
@@ -295,6 +297,68 @@ text = "100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="BlockCounter" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -120.0
+offset_right = 270.0
+offset_bottom = -80.0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("14_block_counter_ui")
+
+[node name="Background" type="ColorRect" parent="HUD/BlockCounter"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.1, 0.1, 0.12, 0.85)
+
+[node name="BlockIcon" type="Label" parent="HUD/BlockCounter"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 10.0
+offset_top = -12.0
+offset_right = 50.0
+offset_bottom = 12.0
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.8, 0.8, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 20
+text = "■"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BlockText" type="Label" parent="HUD/BlockCounter"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -12.0
+offset_right = -10.0
+offset_bottom = 12.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+text = "Blocks: 25"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="Crosshair" type="Control" parent="HUD"]
 layout_mode = 3
 anchors_preset = 8
@@ -485,3 +549,6 @@ horizontal_alignment = 1
 
 [node name="BlockPlacer" type="Node" parent="."]
 script = ExtResource("2_blockplacer")
+
+[node name="PlayerInventory" type="Node" parent="."]
+script = ExtResource("13_player_inventory")

@@ -16,6 +16,9 @@ signal block_removed(position: Vector3i)
 var preview_enabled: bool = true
 var last_preview_pos: Vector3i = Vector3i(-9999, -9999, -9999)
 
+# Inventory reference
+var inventory: PlayerInventory = null
+
 
 func _ready() -> void:
 	# Auto-detect camera from parent player
@@ -23,6 +26,14 @@ func _ready() -> void:
 		var parent = get_parent()
 		if parent:
 			camera = parent.get_node_or_null("Head/Camera3D")
+
+	# Auto-detect PlayerInventory from parent
+	if not inventory:
+		var parent = get_parent()
+		if parent:
+			inventory = parent.get_node_or_null("PlayerInventory")
+			if not inventory:
+				push_error("BlockPlacer: PlayerInventory not found on parent!")
 
 	# Auto-detect GridMap from scene root
 	if not gridmap:
@@ -125,6 +136,10 @@ func place_block(world_position: Vector3, block_type: int = -1, grid_position: V
 	var existing_item := gridmap.get_cell_item(grid_pos)
 	if existing_item != GridMap.INVALID_CELL_ITEM:
 		return false  # Cell already has a block
+
+	# Check if player has blocks in inventory
+	if inventory and not inventory.try_spend_blocks(1):
+		return false  # Not enough blocks
 
 	# Place the block
 	gridmap.set_cell_item(grid_pos, block_type)

@@ -39,6 +39,9 @@ var spawn_rotation := Vector3.ZERO
 @onready var ai_controller: ZombieAIController = $AIController
 @onready var health_bar: ProgressBar = $HealthBarPivot/Sprite3D/SubViewport/ProgressBar
 
+# Debug visuals
+var debug_attack_mesh: MeshInstance3D = null
+
 
 func _ready():
 	add_to_group("zombies")
@@ -64,6 +67,12 @@ func _physics_process(delta):
 
 	# Check if fallen
 	_check_fallen()
+
+	# Update visual intensity based on difficulty scaling
+	_update_difficulty_visual()
+
+	# Update debug visuals
+	_update_debug_visuals()
 
 
 ## Perform attack
@@ -145,6 +154,10 @@ func take_damage_rpc(amount: float, from_peer: int):
 ## Die
 func die():
 	print("[Zombie] ", name, " died! Emitting signal. continuous_training=", continuous_training)
+
+	# Spawn block drops
+	spawn_block_drops()
+
 	died.emit()
 
 	if continuous_training:
@@ -155,6 +168,57 @@ func die():
 		# Destroy zombie (for non-training gameplay)
 		print("[Zombie] ", name, " queue_free()")
 		queue_free()
+
+
+## Spawn block drops and death effect when zombie dies
+func spawn_block_drops() -> void:
+	var death_position = global_position
+
+	# Spawn death visual effect
+	var DeathEffectScript = preload("res://scripts/effects/zombie_death_effect.gd")
+	var death_effect = Node3D.new()
+	death_effect.script = DeathEffectScript
+	death_effect.global_position = death_position + Vector3(0, 1.0, 0)  # Chest height
+	get_tree().root.call_deferred("add_child", death_effect)
+
+	# Guaranteed block drop: 2-4 blocks per zombie
+	var block_amount = randi_range(2, 4)
+
+	# Create the item pickup node
+	var ItemPickupScript = preload("res://scripts/items/item_pickup.gd")
+	var pickup = Area3D.new()
+	pickup.script = ItemPickupScript
+
+	# Configure the pickup
+	pickup.call_deferred("setup", "blocks", block_amount)
+
+	# Add collision shape for pickup detection (2m radius)
+	var collision_shape = CollisionShape3D.new()
+	var sphere_shape = SphereShape3D.new()
+	sphere_shape.radius = 2.0
+	collision_shape.shape = sphere_shape
+	pickup.add_child(collision_shape)
+
+	# Add visual mesh (small block)
+	var mesh_instance = MeshInstance3D.new()
+	var box_mesh = BoxMesh.new()
+	box_mesh.size = Vector3(0.4, 0.4, 0.4)
+
+	# Create material
+	var material = StandardMaterial3D.new()
+	material.albedo_color = Color(0.7, 0.65, 0.6, 1)  # Block color
+	material.metallic = 0.3
+	material.roughness = 0.6
+	box_mesh.material = material
+
+	mesh_instance.mesh = box_mesh
+	pickup.add_child(mesh_instance)
+
+	# Position slightly above zombie death location
+	pickup.global_position = death_position + Vector3(0, 0.5, 0)
+
+	# Add to scene
+	get_tree().root.call_deferred("add_child", pickup)
 
 
 ## Get health
@@ -208,6 +272,25 @@ func reset_random(spawn_area_radius: float = 10.0):
 	health_changed.emit(health)
 
 
+## Update visual appearance based on difficulty scaling (speed multiplier)
+func _update_difficulty_visual() -> void:
+	if not ai_controller or not mesh_instance:
+		return
+
+	# Get current speed multiplier from AI controller
+	var speed_mult = ai_controller.get_speed_multiplier()
+
+	# Get mesh material
+	var material = mesh_instance.get_active_material(0)
+	if material and material is StandardMaterial3D:
+		# Increase emission intensity as zombie gets faster (0.15 to 1.5)
+		# This makes veteran zombies glow brighter - visual threat indicator
+		var base_emission = 0.15
+		var max_emission = 1.5
+		var emission_intensity = lerp(base_emission, max_emission, (speed_mult - 1.0) / (ai_controller.max_speed_multiplier - 1.0))
+		material.emission_energy_multiplier = emission_intensity
+
+
 ## Update health bar UI
 func _update_health_bar() -> void:
 	if not health_bar:
@@ -227,6 +310,74 @@ func _update_health_bar() -> void:
 			fill_style.bg_color = Color(0.9, 0.7, 0.2, 1)  # Orange
 		else:
 			fill_style.bg_color = Color(0.9, 0.2, 0.2, 1)  # Red
+
+
+## Update debug visuals (show attack area when debug mode enabled)
+func _update_debug_visuals() -> void:
+	if not attack_area:
+		return
+
+	# Toggle debug visualization based on global state
+	if GlobalGameState.debug_visuals:
+		# Create debug mesh if it doesn't exist
+		if not debug_attack_mesh:
+			_create_debug_attack_mesh()
+		# Show debug mesh
+		if debug_attack_mesh:
+			debug_attack_mesh.visible = true
+	else:
+		# Hide debug mesh
+		if debug_attack_mesh:
+			debug_attack_mesh.visible = false
+
+
+## Create debug visualization mesh for attack area
+func _create_debug_attack_mesh() -> void:
+	if not attack_area:
+		return
+
+	# Get the collision shape from attack area
+	var collision_shape = attack_area.get_node_or_null("CollisionShape3D")
+	if not collision_shape or not collision_shape.shape:
+		return
+
+	# Create mesh instance
+	debug_attack_mesh = MeshInstance3D.new()
+	attack_area.add_child(debug_attack_mesh)
+
+	# Create mesh based on collision shape type
+	var shape = collision_shape.shape
+
+	if shape is SphereShape3D:
+		# Create sphere mesh matching the collision shape
+		var sphere_mesh = SphereMesh.new()
+		sphere_mesh.radius = shape.radius
+		sphere_mesh.height = shape.radius * 2.0
+		debug_attack_mesh.mesh = sphere_mesh
+	elif shape is BoxShape3D:
+		# Create box mesh matching the collision shape
+		var box_mesh = BoxMesh.new()
+		box_mesh.size = shape.size
+		debug_attack_mesh.mesh = box_mesh
+	elif shape is CapsuleShape3D:
+		# Create capsule mesh matching the collision shape
+		var capsule_mesh = CapsuleMesh.new()
+		capsule_mesh.radius = shape.radius
+		capsule_mesh.height = shape.height
+		debug_attack_mesh.mesh = capsule_mesh
+
+	# Create semi-transparent material
+	var material = StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.0, 0.0, 0.3)  # Semi-transparent red
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # No lighting
+	material.no_depth_test = true  # Always visible through objects
+
+	# Apply material to mesh
+	debug_attack_mesh.set_surface_override_material(0, material)
+
+	# Match the collision shape's transform
+	debug_attack_mesh.transform = collision_shape.transform
 
 
 ## Handle health change signal
