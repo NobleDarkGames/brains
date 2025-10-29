@@ -1,13 +1,10 @@
 extends AIController3D
 ## Zombie AI Controller for RL-driven hunting and attacking
-## Optimized for multiplayer FPS gameplay with curriculum learning
+## Optimized for multiplayer FPS gameplay with real-time training
 
 class_name ZombieAIController
 
 signal episode_ended(episode_reward: float, episode_number: int)
-
-# Training phase (affects observations and rewards)
-@export var training_phase := 1  # 1=locomotion, 2=navigation, 3=pursuit, 4=combat, 5=pack
 
 # Observation settings
 @export var observation_radius := 50.0  # How far zombie can "see" players
@@ -182,9 +179,8 @@ func get_obs_space() -> Dictionary:
 	if upward_raycast_enabled:
 		obs_size += 1  # Single upward ray distance
 
-	# Pack coordination (if phase 5)
-	if training_phase >= 5:
-		obs_size += 6  # Nearest zombie: rel_pos(3) + distance(1) + is_attacking(1) + health(1)
+	# Pack coordination (always enabled)
+	obs_size += 6  # Nearest zombie: rel_pos(3) + distance(1) + is_attacking(1) + health(1)
 
 	return {
 		"obs": {
@@ -266,9 +262,8 @@ func get_obs() -> Dictionary:
 	# === OBSTACLE RAYCASTS (num_raycasts values) ===
 	obs.append_array(_get_raycast_observations())
 
-	# === PACK COORDINATION (6 values, phase 5 only) ===
-	if training_phase >= 5:
-		obs.append_array(_get_nearest_zombie_obs())
+	# === PACK COORDINATION (6 values, always enabled) ===
+	obs.append_array(_get_nearest_zombie_obs())
 
 	return {"obs": obs}
 
@@ -375,64 +370,56 @@ func set_action(action) -> void:
 func get_reward() -> float:
 	var reward := 0.0
 
-	# === PHASE 1: BASIC LOCOMOTION ===
-	if training_phase >= 1:
-		# Reward for maintaining balance
-		var balance = _get_balance_factor()
-		reward += reward_maintain_balance * balance
+	# === BASIC LOCOMOTION ===
+	# Reward for maintaining balance
+	var balance = _get_balance_factor()
+	reward += reward_maintain_balance * balance
 
-		# Penalty for falling
-		if fell_down:
-			reward += penalty_fall
-			fell_down = false  # Reset flag
+	# Penalty for falling
+	if fell_down:
+		reward += penalty_fall
+		fell_down = false  # Reset flag
 
-		# Penalty for being stuck
-		var moved_distance = zombie_body.global_position.distance_to(last_position)
-		if moved_distance < 0.01:  # Stuck
-			reward += penalty_stuck
+	# Penalty for being stuck
+	var moved_distance = zombie_body.global_position.distance_to(last_position)
+	if moved_distance < 0.01:  # Stuck
+		reward += penalty_stuck
 
-		# Penalty for being airborne (discourages spam jumping)
-		# Attack reward (+10.0) is much larger, so beneficial jumps still net positive
-		if not zombie_body.is_on_floor():
-			reward += penalty_airborne
+	# Penalty for being airborne (discourages spam jumping)
+	# Attack reward (+20.0) is much larger, so beneficial jumps still net positive
+	if not zombie_body.is_on_floor():
+		reward += penalty_airborne
 
-		# Energy cost penalty (proportional to movement speed)
-		# Encourages slow wandering when idle, fast movement only when reward justifies it
-		var horizontal_velocity := Vector2(zombie_body.velocity.x, zombie_body.velocity.z)
-		var speed_ratio := horizontal_velocity.length() / max_speed  # 0.0 to 1.0
-		var energy_penalty := -speed_ratio * penalty_energy_cost
-		reward += energy_penalty
+	# Energy cost penalty (proportional to movement speed)
+	# Encourages slow wandering when idle, fast movement only when reward justifies it
+	var horizontal_velocity := Vector2(zombie_body.velocity.x, zombie_body.velocity.z)
+	var speed_ratio := horizontal_velocity.length() / max_speed  # 0.0 to 1.0
+	var energy_penalty := -speed_ratio * penalty_energy_cost
+	reward += energy_penalty
 
-	# === PHASE 2: NAVIGATION ===
-	if training_phase >= 2:
-		# Reward for avoiding obstacles (implicit in raycasts)
-		pass
+	# === PLAYER PURSUIT ===
+	# Reward for moving toward nearest player (ignores player movement)
+	if players.size() > 0:
+		# Calculate zombie's displacement since last step
+		var zombie_displacement = zombie_body.global_position - last_position
 
-	# === PHASE 3: PLAYER PURSUIT ===
-	if training_phase >= 3:
-		# Reward for moving toward nearest player (ignores player movement)
-		if players.size() > 0:
-			# Calculate zombie's displacement since last step
-			var zombie_displacement = zombie_body.global_position - last_position
+		# Calculate direction to player from face position (encourages face-forward approach)
+		var nearest_player = players[0]
+		var face_position = _get_face_global_position()
+		var direction_to_player = (nearest_player.global_position - face_position).normalized()
 
-			# Calculate direction to player from face position (encourages face-forward approach)
-			var nearest_player = players[0]
-			var face_position = _get_face_global_position()
-			var direction_to_player = (nearest_player.global_position - face_position).normalized()
+		# Project zombie's movement onto the direction toward player
+		# Positive = moved toward player, negative = moved away, zero = perpendicular/stationary
+		var effective_movement = zombie_displacement.dot(direction_to_player)
 
-			# Project zombie's movement onto the direction toward player
-			# Positive = moved toward player, negative = moved away, zero = perpendicular/stationary
-			var effective_movement = zombie_displacement.dot(direction_to_player)
+		# Reward based on zombie's actual movement toward player
+		reward += effective_movement * reward_move_toward_player
 
-			# Reward based on zombie's actual movement toward player
-			reward += effective_movement * reward_move_toward_player
-
-	# === PHASE 4: COMBAT ===
-	if training_phase >= 4:
-		# Reward for successful attacks
-		if hit_player_this_step:
-			reward += reward_attack_hit
-			hit_player_this_step = false
+	# === COMBAT ===
+	# Reward for successful attacks
+	if hit_player_this_step:
+		reward += reward_attack_hit
+		hit_player_this_step = false
 
 	# === BLOCK DESTRUCTION REWARD ===
 	# Small reward for destroying blocks (trains attack behavior, provides static practice targets)
@@ -440,15 +427,14 @@ func get_reward() -> float:
 		reward += reward_block_destroyed
 		destroyed_block_this_step = false
 
-	# === PHASE 5: PACK TACTICS ===
-	if training_phase >= 5:
-		# Reward for coordinated attacks (multiple zombies near same player)
-		if _check_pack_coordination():
-			reward += reward_pack_coordination
+	# === PACK TACTICS ===
+	# Reward for coordinated attacks (multiple zombies near same player)
+	if _check_pack_coordination():
+		reward += reward_pack_coordination
 
 	# === CLOSE PROXIMITY REWARD ===
 	# Reward for staying close to players (encourages engagement even without attacking)
-	if training_phase >= 3 and players.size() > 0:
+	if players.size() > 0:
 		var nearest_player = players[0]
 		var face_position = _get_face_global_position()
 		var distance = face_position.distance_to(nearest_player.global_position)
@@ -685,9 +671,6 @@ func _update_player_references():
 
 ## Updates cached zombie references
 func _update_zombie_references():
-	if training_phase < 5:
-		return
-
 	other_zombies.clear()
 	var all_zombies = get_tree().get_nodes_in_group("zombies")
 

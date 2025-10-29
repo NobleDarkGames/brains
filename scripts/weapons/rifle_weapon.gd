@@ -8,6 +8,7 @@ class_name RifleWeapon
 signal crosshair_flash_requested
 signal impact_marker_requested(impact_position: Vector3, is_zombie_hit: bool)
 signal hit_effect_requested(zombie: Node3D)
+signal zombie_damaged(damage: float)  # For score tracking
 
 # Player reference for damage application
 var player_reference: Node = null
@@ -91,6 +92,9 @@ func _shoot_rifle(camera: Camera3D) -> void:
 				damage = weapon_data.damage
 
 			hit_object.rpc("take_damage_rpc", damage, my_id)
+
+			# Emit damage tracking signal
+			zombie_damaged.emit(damage)
 
 			# Request visual feedback
 			hit_effect_requested.emit(hit_object)

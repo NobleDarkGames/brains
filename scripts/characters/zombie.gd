@@ -54,6 +54,15 @@ func _ready():
 
 	# Connect health signal and initialize health bar
 	health_changed.connect(_on_health_changed)
+
+	# Duplicate the health bar's StyleBox so each zombie has its own instance
+	# This prevents all health bars from flashing when any zombie takes damage
+	if health_bar:
+		var fill_style = health_bar.get_theme_stylebox("fill")
+		if fill_style:
+			var unique_fill = fill_style.duplicate()
+			health_bar.add_theme_stylebox_override("fill", unique_fill)
+
 	_update_health_bar()
 
 
@@ -122,6 +131,7 @@ func _hit_player(player):
 
 
 ## Try to hit blocks in attack range
+## Uses multi-height raycasts to detect blocks at foot, chest, and head level
 func _try_hit_blocks():
 	# Find BlockHealthManager
 	var block_manager = get_tree().get_first_node_in_group("block_health")
@@ -145,24 +155,37 @@ func _try_hit_blocks():
 	if not gridmap:
 		return  # No gridmap found
 
-	# Raycast forward to find blocks
+	# Multi-height raycast to find blocks at different heights
+	# This ensures zombies can hit blocks at foot (0.5m), chest (1.5m), and head (2.5m) level
 	var space_state = get_world_3d().direct_space_state
 	var forward = -global_transform.basis.z
-	var start = global_position + Vector3(0, 1.0, 0)  # Chest height
-	var end = start + forward * attack_radius
+	var heights = [0.5, 1.5, 2.5]  # Foot, chest, head
 
-	var query = PhysicsRayQueryParameters3D.create(start, end)
-	var result = space_state.intersect_ray(query)
+	var closest_hit = null
+	var closest_distance = INF
+	var closest_grid_pos = null
 
-	if result and result.collider == gridmap:
-		# Hit the gridmap! Find which cell
-		var hit_pos = result.position
-		var grid_pos = gridmap.local_to_map(gridmap.to_local(hit_pos))
+	# Check all heights and find the closest block
+	for height in heights:
+		var start = global_position + Vector3(0, height, 0)
+		var end = start + forward * attack_radius
 
+		var query = PhysicsRayQueryParameters3D.create(start, end)
+		var result = space_state.intersect_ray(query)
+
+		if result and result.collider == gridmap:
+			var distance = global_position.distance_to(result.position)
+			if distance < closest_distance:
+				closest_distance = distance
+				closest_hit = result
+				closest_grid_pos = gridmap.local_to_map(gridmap.to_local(result.position))
+
+	# If we found a block, damage the closest one
+	if closest_hit and closest_grid_pos:
 		# Check if there's actually a block there
-		if gridmap.get_cell_item(grid_pos) != GridMap.INVALID_CELL_ITEM:
+		if gridmap.get_cell_item(closest_grid_pos) != GridMap.INVALID_CELL_ITEM:
 			# Damage the block
-			var destroyed = block_manager.damage_block(grid_pos, int(damage), self)
+			var destroyed = block_manager.damage_block(closest_grid_pos, int(damage), self)
 			if destroyed:
 				attack_hit.emit()  # Treat block destruction like player hit
 
@@ -276,8 +299,26 @@ func spawn_block_drops() -> void:
 	mesh_instance.mesh = box_mesh
 	pickup.add_child(mesh_instance)
 
-	# Position slightly above zombie death location
-	pickup.global_position = death_position + Vector3(0, 0.5, 0)
+	# Raycast downward to find the ground
+	var space_state = get_world_3d().direct_space_state
+	var ray_start = death_position + Vector3(0, 1.0, 0)  # Start slightly above death position
+	var ray_end = death_position + Vector3(0, -50.0, 0)  # Cast down up to 50m
+
+	var query = PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+	query.exclude = [self]  # Don't hit the dying zombie
+	query.collision_mask = 0xFFFFFFFF  # Hit all layers
+
+	var result = space_state.intersect_ray(query)
+
+	var drop_position: Vector3
+	if result:
+		# Floor found - place item hovering slightly above it
+		drop_position = result.position + Vector3(0, 0.3, 0)
+	else:
+		# No floor found (rare) - use original position
+		drop_position = death_position + Vector3(0, 0.5, 0)
+
+	pickup.global_position = drop_position
 
 	# Add to scene
 	get_tree().root.call_deferred("add_child", pickup)

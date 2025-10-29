@@ -8,7 +8,6 @@ extends Control
 
 # Game Rules Tab - Zombie Settings
 @onready var num_zombies_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/NumZombiesContainer/NumZombiesSpinBox"
-@onready var training_phase_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/TrainingPhaseContainer/TrainingPhaseSpinBox"
 
 # Game Rules Tab - Player Settings
 @onready var player_health_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/PlayerHealthContainer/PlayerHealthSpinBox"
@@ -191,7 +190,6 @@ func _load_settings():
 
 	# Zombies
 	num_zombies_spinbox.value = GlobalGameState.num_zombies
-	training_phase_spinbox.value = GlobalGameState.zombie_training_phase
 
 	# Player Stats
 	player_health_spinbox.value = GlobalGameState.player_health
@@ -234,7 +232,6 @@ func _save_settings():
 
 	# Zombies
 	GlobalGameState.num_zombies = int(num_zombies_spinbox.value)
-	GlobalGameState.zombie_training_phase = int(training_phase_spinbox.value)
 
 	# Player Stats
 	GlobalGameState.player_health = player_health_spinbox.value

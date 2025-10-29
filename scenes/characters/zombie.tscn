@@ -86,11 +86,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 mesh = SubResource("CapsuleMesh_1")
 
 [node name="ZombieFace" type="MeshInstance3D" parent="."]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.45162566, 1.227, 0)
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.45162565, 1.227, 0)
 mesh = SubResource("QuadMesh_face")
 
 [node name="LeftArm" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.21953015, -0.5195187)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.2195301, -0.5195187)
 linear_damp = 0.8
 angular_damp = 2.0
 script = ExtResource("4_arm_physics")
@@ -111,7 +111,7 @@ node_a = NodePath("..")
 node_b = NodePath("../..")
 
 [node name="RightArm" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.21057785, 0.49253145)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 1.2105778, 0.49253145)
 linear_damp = 0.8
 angular_damp = 2.0
 script = ExtResource("4_arm_physics")
@@ -132,10 +132,10 @@ node_a = NodePath("..")
 node_b = NodePath("../..")
 
 [node name="AttackArea" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45162566, 1.227, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45162565, 1.227, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AttackArea"]
-transform = Transform3D(0.975, 0, 0, 0, 0.975, 0, 0, 0, 0.975, 0.24534774, -0.38886293, 0)
+transform = Transform3D(0.975, 0, 0, 0, 0.975, 0, 0, 0, 0.975, 0.24534774, -0.38886294, 0)
 shape = SubResource("CapsuleShape3D_c44uy")
 
 [node name="AIController" type="Node3D" parent="."]

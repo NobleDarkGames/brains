@@ -246,6 +246,11 @@ func destroy_block_at_crosshair() -> bool:
 	# Remove the block from gridmap
 	gridmap.set_cell_item(grid_pos, GridMap.INVALID_CELL_ITEM)
 
+	# Spawn destruction effect
+	if block_health_manager:
+		var world_pos = gridmap.map_to_local(grid_pos)
+		block_health_manager.spawn_destruction_effect(world_pos)
+
 	# Unregister from health manager
 	if block_health_manager:
 		block_health_manager.call_deferred("unregister_block", grid_pos)

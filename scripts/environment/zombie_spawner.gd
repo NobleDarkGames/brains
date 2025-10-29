@@ -37,7 +37,6 @@ var max_tracked_spawns := 5  # Remember last N spawn indices
 func _ready():
 	# Apply settings from GlobalGameState
 	num_zombies = GlobalGameState.num_zombies
-	training_phase = GlobalGameState.zombie_training_phase
 
 	# Detect player spawn points if auto-detect enabled
 	if auto_detect_player_spawns:
@@ -86,13 +85,7 @@ func spawn_zombie(index: int = -1) -> Node3D:
 
 	# Configure AI controller
 	var ai_controller = zombie.get_node_or_null("AIController")
-	if ai_controller:
-		ai_controller.training_phase = training_phase
 
-		# Set unique policy name if needed (default "shared_policy" means all share)
-		# ai_controller.policy_name = "shared_policy"  # Already default
-	else:
-		push_warning("Zombie ", index, " has no AIController node")
 
 	# Add to scene (this triggers _ready() which adds to AGENT group)
 	add_child(zombie)

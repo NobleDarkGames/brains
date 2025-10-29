@@ -6,6 +6,7 @@ class_name MeleeWeapon
 
 signal swing_started
 signal hit_detected(target: Node3D)
+signal zombie_damaged(damage: float)  # For score tracking
 
 # Melee-specific settings
 var _swing_time: float = 0.0
@@ -131,6 +132,9 @@ func _on_hit_area_body_entered(body: Node3D) -> void:
 		# Apply damage via RPC
 		var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 		body.rpc("take_damage_rpc", damage, my_id)
+
+		# Emit damage tracking signal
+		zombie_damaged.emit(damage)
 
 		# Emit hit signal for effects
 		hit_detected.emit(body)

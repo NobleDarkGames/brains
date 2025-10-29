@@ -78,7 +78,7 @@ func register_player(player: Node, player_id: int, player_name: String = "") -> 
 		push_warning("GameSessionManager: Cannot register player - no active session")
 		return
 
-	if player_trackers.has(player_id):
+	if player_id in player_trackers:
 		push_warning("GameSessionManager: Player %d already registered" % player_id)
 		return
 
@@ -89,13 +89,26 @@ func register_player(player: Node, player_id: int, player_name: String = "") -> 
 	var tracker: Node = PlayerScoreTrackerScript.new()
 	tracker.player_id = player_id
 	tracker.player_name = player_name if player_name != "" else "Player %d" % player_id
-	tracker.name = "ScoreTracker_%d" % player_id
-	add_child(tracker)
+	tracker.name = "ScoreTracker"  # Must match player's @onready lookup
+
+	# Initialize tracker's position to player's current position
+	if "global_position" in player:
+		tracker.last_position = player.global_position
+
+	# Add tracker as child of player so player can find it with get_node("ScoreTracker")
+	player.add_child(tracker)
+
+	# Manually update player's score_tracker reference (since @onready already ran)
+	if "score_tracker" in player:
+		player.score_tracker = tracker
+		print("[GameSessionManager] Successfully set player.score_tracker reference for player %d" % player_id)
+	else:
+		push_warning("[GameSessionManager] Player %d does not have 'score_tracker' property!" % player_id)
 
 	player_trackers[player_id] = tracker
 	player_nodes[player_id] = player
 
-	print("[GameSessionManager] Registered player %d (%s) with %d lives" % [
+	print("[GameSessionManager] Registered player %d (%s) with %d lives and score tracker" % [
 		player_id,
 		tracker.player_name,
 		player_lives[player_id]
@@ -104,7 +117,7 @@ func register_player(player: Node, player_id: int, player_name: String = "") -> 
 
 func unregister_player(player_id: int) -> void:
 	"""Remove a player from the session (e.g., on disconnect)"""
-	if player_trackers.has(player_id):
+	if player_id in player_trackers:
 		var tracker: Node = player_trackers[player_id]
 		tracker.queue_free()
 		player_trackers.erase(player_id)
@@ -120,7 +133,7 @@ func on_player_death(player_id: int) -> void:
 	Called when a player dies. Decrements lives and checks for elimination.
 	Returns true if player has lives remaining.
 	"""
-	if not player_lives.has(player_id):
+	if player_id not in player_lives:
 		push_warning("GameSessionManager: Death event for unregistered player %d" % player_id)
 		return
 
@@ -131,7 +144,7 @@ func on_player_death(player_id: int) -> void:
 	print("[GameSessionManager] Player %d died. Lives remaining: %d" % [player_id, lives_remaining])
 
 	# Update score tracker
-	if player_trackers.has(player_id):
+	if player_id in player_trackers:
 		var tracker: Node = player_trackers[player_id]
 		tracker.on_death()
 
@@ -152,14 +165,14 @@ func on_player_death(player_id: int) -> void:
 
 func on_player_respawn(player_id: int) -> void:
 	"""Called when a player respawns"""
-	if player_trackers.has(player_id):
+	if player_id in player_trackers:
 		var tracker: Node = player_trackers[player_id]
 		tracker.on_respawn()
 
 
 func get_player_tracker(player_id: int) -> Node:
 	"""Get the score tracker for a specific player"""
-	if player_trackers.has(player_id):
+	if player_id in player_trackers:
 		return player_trackers[player_id]
 	return null
 

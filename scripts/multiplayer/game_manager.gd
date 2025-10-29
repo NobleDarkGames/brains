@@ -13,6 +13,9 @@ signal client_connected
 @export var default_port := 7777
 @export var max_players := 16
 
+# Session manager reference
+var session_manager: GameSessionManager = null
+
 # Spawn points for players (spread throughout the larger 300x300 map)
 @export var spawn_points: Array[Vector3] = [
 	Vector3(0, 0.5, 0),        # Center
@@ -40,6 +43,15 @@ func _ready():
 	# Add to group for easy detection
 	add_to_group("game_manager")
 
+	# Get session manager reference
+	session_manager = get_tree().get_first_node_in_group("session_manager") as GameSessionManager
+	if session_manager:
+		print("[GameManager] Found session manager, connecting signals...")
+		session_manager.session_ended.connect(_on_session_ended)
+		session_manager.player_life_lost.connect(_on_player_life_lost)
+	else:
+		push_warning("[GameManager] No session manager found in scene!")
+
 	# Connect multiplayer signals
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -61,6 +73,11 @@ func _ready():
 		connect_to_server(GlobalGameState.server_address, GlobalGameState.server_port)
 	else:
 		print("[GameManager] No game mode matched!")
+
+	# Start the game session after setup
+	if session_manager:
+		# Use call_deferred to ensure all players are spawned first
+		call_deferred("_start_session")
 
 
 ## Start as server (host)
@@ -99,7 +116,7 @@ func connect_to_server(address: String = "127.0.0.1", port: int = default_port):
 func spawn_player(peer_id: int):
 	print("[GameManager] spawn_player() called for peer_id: ", peer_id)
 
-	if players.has(peer_id):
+	if peer_id in players:
 		push_warning("Player ", peer_id, " already exists")
 		return
 
@@ -124,6 +141,15 @@ func spawn_player(peer_id: int):
 	players[peer_id] = player
 	print("[GameManager] Player spawned successfully! Total players: ", players.size())
 
+	# Register player with session manager if it's ready
+	if session_manager and session_manager.is_session_active():
+		var player_name = "Player %d" % peer_id
+		session_manager.register_player(player, peer_id, player_name)
+
+		# Connect player respawn signal
+		if player.has_signal("respawned"):
+			player.respawned.connect(func(): session_manager.on_player_respawn(peer_id))
+
 
 ## Get next spawn position
 func get_spawn_position() -> Vector3:
@@ -137,7 +163,7 @@ func get_spawn_position() -> Vector3:
 
 ## Remove player
 func remove_player(peer_id: int):
-	if not players.has(peer_id):
+	if peer_id not in players:
 		return
 
 	var player = players[peer_id]
@@ -184,3 +210,44 @@ func get_players() -> Array:
 ## Get player count
 func get_player_count() -> int:
 	return players.size()
+
+
+## Start the game session (called deferred from _ready)
+func _start_session() -> void:
+	if not session_manager:
+		return
+
+	print("[GameManager] Starting game session...")
+	session_manager.start_session()
+
+	# Register all already-spawned players
+	for peer_id in players:
+		var player = players[peer_id]
+		var player_name = "Player %d" % peer_id
+		session_manager.register_player(player, peer_id, player_name)
+
+		# Connect player respawn signal
+		if player.has_signal("respawned"):
+			player.respawned.connect(func(): session_manager.on_player_respawn(peer_id))
+
+
+## Called when session ends (timer expires, all players dead, or manual quit)
+func _on_session_ended(results: Array) -> void:
+	print("[GameManager] Session ended, showing end game screen...")
+
+	# Instantiate and show end game score screen
+	var end_screen_scene = preload("res://scenes/ui/end_game_score_screen.tscn")
+	var end_screen = end_screen_scene.instantiate()
+
+	# Add to root so it persists above all other UI
+	get_tree().root.add_child(end_screen)
+
+	# Show the screen with results
+	var session_duration = session_manager.get_time_elapsed()
+	var max_duration = GlobalGameState.game_max_time_minutes * 60.0
+	end_screen.show_end_screen(session_duration, max_duration, results)
+
+
+## Called when a player loses a life
+func _on_player_life_lost(player_id: int, lives_remaining: int) -> void:
+	print("[GameManager] Player %d lost a life. Lives remaining: %d" % [player_id, lives_remaining])

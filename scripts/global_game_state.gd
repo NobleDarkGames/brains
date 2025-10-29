@@ -13,7 +13,6 @@ var server_port := 7777
 
 # Game settings (configurable by player)
 var num_zombies := 20
-var zombie_training_phase := 3  # 1=locomotion, 2=navigation, 3=pursuit, 4=combat, 5=pack
 var player_health := 100.0
 var weapon_damage := 25.0
 var fire_rate := 0.15
@@ -71,7 +70,6 @@ func reset():
 	server_address = "127.0.0.1"
 	server_port = 7777
 	num_zombies = 20
-	zombie_training_phase = 3
 	player_health = 100.0
 	weapon_damage = 25.0
 	fire_rate = 0.15

@@ -39,9 +39,11 @@ func _on_view_details_pressed() -> void:
 
 
 func _on_spectate_pressed() -> void:
-	"""Hide screen and emit signal to start spectating"""
+	"""Remove screen and emit signal to start spectating"""
 	hide()
 	spectate_requested.emit()
+	# Remove from tree after signal emission to avoid interfering with mouse capture
+	queue_free()
 
 
 func _format_score_breakdown(score_data: Dictionary) -> String:

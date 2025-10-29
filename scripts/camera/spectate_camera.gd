@@ -100,3 +100,5 @@ func deactivate() -> void:
 	"""Deactivate the spectate camera"""
 	is_active = false
 	current = false
+	# Release mouse when deactivating (e.g., returning to menu)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

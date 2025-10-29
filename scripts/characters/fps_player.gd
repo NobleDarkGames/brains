@@ -265,6 +265,9 @@ func _connect_weapon_signals() -> void:
 	if weapon_script.has_signal("hit_effect_requested"):
 		weapon_script.hit_effect_requested.connect(_show_hit_effect)
 
+	if weapon_script.has_signal("zombie_damaged"):
+		weapon_script.zombie_damaged.connect(_on_zombie_damaged)
+
 
 ## Handle weapon switched signal from WeaponManager
 func _on_weapon_switched(new_weapon: Weapon) -> void:
@@ -278,6 +281,9 @@ func _on_weapon_switched(new_weapon: Weapon) -> void:
 	if new_weapon.has_signal("hit_effect_requested"):
 		if not new_weapon.hit_effect_requested.is_connected(_show_hit_effect):
 			new_weapon.hit_effect_requested.connect(_show_hit_effect)
+	if new_weapon.has_signal("zombie_damaged"):
+		if not new_weapon.zombie_damaged.is_connected(_on_zombie_damaged):
+			new_weapon.zombie_damaged.connect(_on_zombie_damaged)
 	if new_weapon.has_method("set_player_reference"):
 		new_weapon.set_player_reference(self)
 
@@ -286,6 +292,15 @@ func _on_weapon_switched(new_weapon: Weapon) -> void:
 func _on_weapon_shot(_weapon: Weapon) -> void:
 	# Weapon handled shooting via signals
 	pass
+
+
+## Handle zombie damaged signal from weapon
+func _on_zombie_damaged(damage: float) -> void:
+	if score_tracker:
+		score_tracker.on_damage_dealt(damage)
+		print("[FPSPlayer] Tracked %.1f damage from weapon. Total damage dealt: %.1f" % [damage, score_tracker.damage_dealt])
+	else:
+		print("[FPSPlayer] WARNING: No score_tracker found! Cannot track damage.")
 
 
 func _on_block_placed(_position: Vector3i) -> void:
@@ -372,6 +387,9 @@ func shoot() -> void:
 			# Track damage dealt for scoring
 			if score_tracker:
 				score_tracker.on_damage_dealt(damage_per_shot)
+				print("[FPSPlayer] Tracked %.1f damage. Total damage dealt: %.1f" % [damage_per_shot, score_tracker.damage_dealt])
+			else:
+				print("[FPSPlayer] WARNING: No score_tracker found! Cannot track damage.")
 
 			# Visual feedback: brief color flash on hit
 			_show_hit_effect(hit_object)
@@ -641,8 +659,18 @@ func _on_toggle_debug_pressed() -> void:
 
 ## Called from pause menu - quit game
 func _on_quit_pressed() -> void:
-	# Return to main menu instead of quitting app
-	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	# End the session first (will show end game screen with final scores)
+	var session_manager = get_tree().get_first_node_in_group("session_manager")
+	if session_manager and session_manager.has_method("manual_end_session"):
+		# Unpause first so UI can be interacted with
+		get_tree().paused = false
+		pause_menu.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+		session_manager.manual_end_session()
+	else:
+		# Fallback: go directly to main menu
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _show_death_screen() -> void:

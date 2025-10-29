@@ -98,36 +98,36 @@ func destroy_block(grid_pos: Vector3i, destroyer: Node = null) -> void:
 
 ## Spawn visual effect when block is destroyed
 func spawn_destruction_effect(world_position: Vector3) -> void:
-	# Simple particle burst
+	# Enhanced particle burst - more visible destruction effect
 	var particles = GPUParticles3D.new()
 	particles.emitting = true
 	particles.one_shot = true
 	particles.explosiveness = 1.0
-	particles.amount = 20
-	particles.lifetime = 1.0
+	particles.amount = 50  # Increased from 20
+	particles.lifetime = 1.5  # Increased from 1.0
 
 	var process_material = ParticleProcessMaterial.new()
 	process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process_material.emission_sphere_radius = 0.3
+	process_material.emission_sphere_radius = 0.6  # Increased from 0.3
 	process_material.direction = Vector3(0, 1, 0)
-	process_material.spread = 60.0
-	process_material.initial_velocity_min = 1.5
-	process_material.initial_velocity_max = 3.0
+	process_material.spread = 80.0  # Increased from 60.0
+	process_material.initial_velocity_min = 3.0  # Increased from 1.5
+	process_material.initial_velocity_max = 6.0  # Increased from 3.0
 	process_material.gravity = Vector3(0, -9.8, 0)
 	process_material.color = Color(0.45, 0.38, 0.28, 1)  # Cardboard brown
-	process_material.scale_min = 0.05
-	process_material.scale_max = 0.1
+	process_material.scale_min = 0.08  # Increased from 0.05
+	process_material.scale_max = 0.15  # Increased from 0.1
 	particles.process_material = process_material
 
 	var mesh = SphereMesh.new()
-	mesh.radius = 0.05
+	mesh.radius = 0.08  # Increased from 0.05
 	particles.draw_pass_1 = mesh
 
 	particles.global_position = world_position
 	get_tree().root.add_child(particles)
 
 	# Auto-cleanup after particles finish
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(2.5).timeout
 	particles.queue_free()
 
 

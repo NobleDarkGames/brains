@@ -54,11 +54,15 @@ func show_end_screen(session_duration: float, max_duration: float, results: Arra
 
 func _on_return_to_menu_pressed() -> void:
 	"""Return to main menu"""
+	# Scene change will handle cleanup, but queue_free to be explicit
+	queue_free()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _on_play_again_pressed() -> void:
 	"""Reload the current game scene to play again"""
+	# Remove this UI before reload to ensure clean state
+	queue_free()
 	get_tree().reload_current_scene()
 
 

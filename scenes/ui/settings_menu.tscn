@@ -134,23 +134,6 @@ max_value = 100.0
 value = 20.0
 rounded = true
 
-[node name="TrainingPhaseContainer" type="HBoxContainer" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/TrainingPhaseContainer"]
-custom_minimum_size = Vector2(250, 0)
-layout_mode = 2
-text = "Zombie Training Phase:"
-tooltip_text = "1=Locomotion, 2=Navigation, 3=Pursuit, 4=Combat, 5=Pack Tactics"
-
-[node name="TrainingPhaseSpinBox" type="SpinBox" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer/TrainingPhaseContainer"]
-layout_mode = 2
-size_flags_horizontal = 3
-min_value = 1.0
-max_value = 5.0
-value = 3.0
-rounded = true
-
 [node name="HSeparator2" type="HSeparator" parent="Panel/VBoxContainer/TabContainer/Game Rules/VBoxContainer"]
 layout_mode = 2
 
