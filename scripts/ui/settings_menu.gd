@@ -52,6 +52,7 @@ extends Control
 @onready var fall_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/FallContainer/FallSpinBox"
 @onready var stuck_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/StuckContainer/StuckSpinBox"
 @onready var airborne_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/AirborneContainer/AirborneSpinBox"
+@onready var juke_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/JukeContainer/JukeSpinBox"
 @onready var energy_cost_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/EnergyCostContainer/EnergyCostSpinBox"
 @onready var melee_range_spinbox: SpinBox = $"Panel/VBoxContainer/TabContainer/Agent Rewards/VBoxContainer/MeleeRangeContainer/MeleeRangeSpinBox"
 
@@ -66,10 +67,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 0.3,
 			"reward_evasion": 2.0,
 			"reward_pack_coordination": 2.0,
-			"reward_block_destroyed": 1.0,
+			"reward_block_destroyed": 0.3,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.2,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.2,
 			"penalty_melee_damage": 0.3,
 			"penalty_ranged_damage": 1.5,
@@ -85,10 +87,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 0.3,
 			"reward_evasion": 2.0,
 			"reward_pack_coordination": 2.0,
-			"reward_block_destroyed": 5.0,
+			"reward_block_destroyed": 3.0,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.05,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.2,
 			"penalty_melee_damage": 0.3,
 			"penalty_ranged_damage": 1.5,
@@ -104,10 +107,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 1.0,
 			"reward_evasion": 2.0,
 			"reward_pack_coordination": 2.0,
-			"reward_block_destroyed": 1.0,
+			"reward_block_destroyed": 0.1,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.5,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.05,
 			"penalty_melee_damage": 0.3,
 			"penalty_ranged_damage": 1.5,
@@ -123,10 +127,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 0.3,
 			"reward_evasion": 0.5,
 			"reward_pack_coordination": 2.0,
-			"reward_block_destroyed": 1.0,
+			"reward_block_destroyed": 0.5,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.5,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.1,
 			"penalty_melee_damage": 0.1,
 			"penalty_ranged_damage": 0.5,
@@ -142,10 +147,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 0.5,
 			"reward_evasion": 5.0,
 			"reward_pack_coordination": 2.0,
-			"reward_block_destroyed": 1.0,
+			"reward_block_destroyed": 0.3,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.2,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.2,
 			"penalty_melee_damage": 0.2,
 			"penalty_ranged_damage": 3.0,
@@ -161,10 +167,11 @@ const REWARD_TEMPLATES = {
 			"reward_close_proximity": 0.8,
 			"reward_evasion": 2.0,
 			"reward_pack_coordination": 5.0,
-			"reward_block_destroyed": 1.0,
+			"reward_block_destroyed": 0.4,
 			"penalty_fall": 5.0,
 			"penalty_stuck": 0.2,
 			"penalty_airborne": 0.15,
+			"penalty_juke": 0.1,
 			"penalty_energy_cost": 0.15,
 			"penalty_melee_damage": 0.3,
 			"penalty_ranged_damage": 1.5,
@@ -303,6 +310,7 @@ func _load_agent_rewards():
 	fall_spinbox.value = abs(GlobalGameState.penalty_fall)
 	stuck_spinbox.value = abs(GlobalGameState.penalty_stuck)
 	airborne_spinbox.value = abs(GlobalGameState.penalty_airborne)
+	juke_spinbox.value = abs(GlobalGameState.penalty_juke)
 	energy_cost_spinbox.value = GlobalGameState.penalty_energy_cost
 
 	# Combat tuning
@@ -329,6 +337,7 @@ func _save_agent_rewards():
 	GlobalGameState.penalty_fall = -fall_spinbox.value
 	GlobalGameState.penalty_stuck = -stuck_spinbox.value
 	GlobalGameState.penalty_airborne = -airborne_spinbox.value
+	GlobalGameState.penalty_juke = -juke_spinbox.value
 	GlobalGameState.penalty_energy_cost = energy_cost_spinbox.value
 
 	# Combat tuning
@@ -365,6 +374,7 @@ func _apply_template(template_name: String):
 	fall_spinbox.value = values["penalty_fall"]
 	stuck_spinbox.value = values["penalty_stuck"]
 	airborne_spinbox.value = values["penalty_airborne"]
+	juke_spinbox.value = values["penalty_juke"]
 	energy_cost_spinbox.value = values["penalty_energy_cost"]
 
 	# Combat tuning
@@ -411,6 +421,7 @@ func _detect_current_template() -> String:
 		matches = matches and is_equal_approx(fall_spinbox.value, values["penalty_fall"])
 		matches = matches and is_equal_approx(stuck_spinbox.value, values["penalty_stuck"])
 		matches = matches and is_equal_approx(airborne_spinbox.value, values["penalty_airborne"])
+		matches = matches and is_equal_approx(juke_spinbox.value, values["penalty_juke"])
 		matches = matches and is_equal_approx(energy_cost_spinbox.value, values["penalty_energy_cost"])
 		matches = matches and is_equal_approx(melee_range_spinbox.value, values["melee_range_threshold"])
 

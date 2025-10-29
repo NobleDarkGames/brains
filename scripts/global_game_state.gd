@@ -54,6 +54,7 @@ var reward_block_destroyed := 1.0
 var penalty_fall := -5.0
 var penalty_stuck := -0.2
 var penalty_airborne := -0.15
+var penalty_juke := -0.1
 var penalty_energy_cost := 0.2
 var penalty_melee_damage := 0.3
 var penalty_ranged_damage := 1.5
@@ -101,6 +102,7 @@ func reset():
 	penalty_fall = -5.0
 	penalty_stuck = -0.2
 	penalty_airborne = -0.15
+	penalty_juke = -0.1
 	penalty_energy_cost = 0.2
 	penalty_melee_damage = 0.3
 	penalty_ranged_damage = 1.5

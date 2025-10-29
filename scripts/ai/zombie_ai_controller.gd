@@ -50,6 +50,7 @@ signal episode_ended(episode_reward: float, episode_number: int)
 @export var penalty_fall := -5.0                # Penalty for falling
 @export var penalty_stuck := -0.2               # Penalty for not moving
 @export var penalty_airborne := -0.15           # Penalty for being in air (discourages spam jumping)
+@export var penalty_juke := -0.1                # Penalty for juking/dodging (discourages spam juking)
 @export var penalty_energy_cost := 0.2          # Energy cost per step at max speed (encourages slow wandering, fast chase only when worthwhile)
 @export var penalty_melee_damage := 0.3         # Penalty per damage from melee (LOW - trading blows is profitable)
 @export var penalty_ranged_damage := 1.5        # Penalty per damage from ranged (HIGH - avoid getting shot)
@@ -67,6 +68,7 @@ var juke_cooldown := 0.0
 var last_position := Vector3.ZERO
 var fell_down := false
 var hit_player_this_step := false
+var juked_this_step := false
 var destroyed_block_this_step := false  # Track if zombie destroyed a block
 var damage_taken_this_step := 0.0  # Track damage for reward calculation
 var melee_damage_this_step := 0.0   # Damage from melee attacks
@@ -364,6 +366,7 @@ func set_action(action) -> void:
 		zombie_body.velocity.z += juke_velocity.z
 
 		juke_cooldown = juke_cooldown_time
+		juked_this_step = true  # Track for reward penalty
 
 
 ## Calculates rewards for the RL agent
@@ -389,6 +392,12 @@ func get_reward() -> float:
 	# Attack reward (+20.0) is much larger, so beneficial jumps still net positive
 	if not zombie_body.is_on_floor():
 		reward += penalty_airborne
+
+	# Penalty for juking/dodging (discourages spam juking)
+	# Evasion reward (+2.0) is larger, so beneficial jukes still net positive
+	if juked_this_step:
+		reward += penalty_juke
+		juked_this_step = false  # Reset flag
 
 	# Energy cost penalty (proportional to movement speed)
 	# Encourages slow wandering when idle, fast movement only when reward justifies it
@@ -907,6 +916,7 @@ func _load_rewards_from_global_state():
 		penalty_fall = GlobalGameState.penalty_fall
 		penalty_stuck = GlobalGameState.penalty_stuck
 		penalty_airborne = GlobalGameState.penalty_airborne
+		penalty_juke = GlobalGameState.penalty_juke
 		penalty_energy_cost = GlobalGameState.penalty_energy_cost
 		penalty_melee_damage = GlobalGameState.penalty_melee_damage
 		penalty_ranged_damage = GlobalGameState.penalty_ranged_damage
