@@ -12,10 +12,10 @@ ao_light_affect = 0.6
 
 [sub_resource type="BoxMesh" id="BoxMesh_block"]
 material = SubResource("StandardMaterial3D_block")
-size = Vector3(1, 1, 1)
+size = Vector3(1.5, 1.5, 1.5)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_block"]
-size = Vector3(1, 1, 1)
+size = Vector3(1.5, 1.5, 1.5)
 
 [node name="SimpleBlock" type="MeshInstance3D"]
 mesh = SubResource("BoxMesh_block")

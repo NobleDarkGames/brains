@@ -34,6 +34,9 @@ func _ready() -> void:
 	else:
 		if not gridmap.mesh_library:
 			_create_default_mesh_library()
+		else:
+			# Recreate MeshLibrary to ensure correct collision size
+			_create_default_mesh_library()
 
 	if not camera:
 		push_error("BlockPlacer: Camera not assigned!")
@@ -59,7 +62,8 @@ func _create_default_mesh_library() -> void:
 
 	# Create a simple gray cube mesh
 	var box_mesh := BoxMesh.new()
-	box_mesh.size = Vector3(1, 1, 1)
+	var block_scale := GlobalGameState.block_size
+	box_mesh.size = Vector3(block_scale, block_scale, block_scale)
 
 	# Create material with better PBR properties
 	var material := StandardMaterial3D.new()
@@ -74,35 +78,48 @@ func _create_default_mesh_library() -> void:
 	box_mesh.material = material
 
 	# Create collision shape
+	# MeshLibrary shapes need to be size (1.0, 1.0, 1.0) and scaled via transform
 	var collision_shape := BoxShape3D.new()
-	collision_shape.size = Vector3(1, 1, 1)
+	collision_shape.size = Vector3(1.0, 1.0, 1.0)  # Unit size
+	collision_shape.margin = 0.04
+
+	# Create transform that scales to desired block size
+	var shape_transform := Transform3D.IDENTITY.scaled(Vector3(block_scale, block_scale, block_scale))
 
 	# Add item to MeshLibrary (item ID 0)
 	meshlib.create_item(0)
+
+	# Set the mesh
 	meshlib.set_item_mesh(0, box_mesh)
 
-	# Set collision shapes
+	# Clear any auto-generated shapes
+	meshlib.set_item_shapes(0, [])
+
+	# Set our custom collision shape with scaled transform
+	# Format: [Shape3D, Transform3D, Shape3D, Transform3D, ...]
 	var shapes := []
-	var shape_dict := {}
-	shape_dict["shape"] = collision_shape
-	shape_dict["transform"] = Transform3D.IDENTITY
-	shapes.append(shape_dict)
+	shapes.append(collision_shape)
+	shapes.append(shape_transform)
 	meshlib.set_item_shapes(0, shapes)
 
 	# Assign to GridMap
 	gridmap.mesh_library = meshlib
 
 
-## Place a block at the target position
-func place_block(world_position: Vector3, block_type: int = -1) -> bool:
+## Place a block at the target position (or grid position)
+func place_block(world_position: Vector3, block_type: int = -1, grid_position: Variant = null) -> bool:
 	if not gridmap:
 		return false
 
 	if block_type == -1:
 		block_type = default_block_type
 
-	# Convert world position to grid coordinates
-	var grid_pos: Vector3i = gridmap.local_to_map(gridmap.to_local(world_position))
+	# Use grid position directly if provided, otherwise convert
+	var grid_pos: Vector3i
+	if grid_position != null and grid_position is Vector3i:
+		grid_pos = grid_position
+	else:
+		grid_pos = gridmap.local_to_map(gridmap.to_local(world_position))
 
 	# Check if cell is already occupied
 	var existing_item := gridmap.get_cell_item(grid_pos)
@@ -158,12 +175,21 @@ func get_target_position() -> Dictionary:
 		var hit_pos: Vector3 = result.position
 		var hit_normal: Vector3 = result.normal
 
-		# Offset slightly in direction of normal to place block on top of hit surface
-		var placement_pos := hit_pos + hit_normal * 0.5
+		# Voxel placement technique: offset hit position by half the cell size
+		# in the normal direction to get the CENTER of the target cell
+		var cell_size := GlobalGameState.block_size
+		var target_center := hit_pos + (hit_normal * (cell_size * 0.5))
+
+		# Convert target position to grid coordinates
+		var grid_pos: Vector3i = gridmap.local_to_map(gridmap.to_local(target_center))
+
+		# Convert back to world position (returns actual cell center)
+		var placement_pos := gridmap.map_to_local(grid_pos)
 
 		return {
 			"hit": true,
 			"position": placement_pos,
+			"grid_position": grid_pos,
 			"hit_object": result.collider,
 			"hit_position": hit_pos,
 			"normal": hit_normal
@@ -182,6 +208,20 @@ func can_place_block(world_position: Vector3) -> bool:
 	return existing_item == GridMap.INVALID_CELL_ITEM
 
 
+## Place block at crosshair position (for weapon system)
+## Returns true if block was successfully placed
+func place_block_at_crosshair() -> bool:
+	if not gridmap or not camera:
+		return false
+
+	var target := get_target_position()
+	if target.hit:
+		# Pass grid position directly to avoid double conversion
+		return place_block(target.position, -1, target.get("grid_position"))
+
+	return false
+
+
 ## Handle block placement input (call from player controller)
 func handle_placement_input() -> void:
 	if not gridmap or not camera:
@@ -191,4 +231,5 @@ func handle_placement_input() -> void:
 	if Input.is_action_just_pressed("place_block"):
 		var target := get_target_position()
 		if target.hit:
-			place_block(target.position)
+			# Pass grid position directly to avoid double conversion
+			place_block(target.position, -1, target.get("grid_position"))

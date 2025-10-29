@@ -1,26 +1,15 @@
-[gd_scene load_steps=18 format=3 uid="uid://bpx8r4j6nan2q"]
+[gd_scene load_steps=30 format=3 uid="uid://bpx8r4j6nan2q"]
 
 [ext_resource type="Script" uid="uid://cwfs03m3ccppb" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
 [ext_resource type="Script" uid="uid://bba3vcy5ew6k2" path="res://scripts/building/block_placer.gd" id="2_blockplacer"]
 [ext_resource type="Script" uid="uid://c0eritbt3mboy" path="res://scripts/ui/danger_time_hud.gd" id="3_danger_hud"]
-[ext_resource type="Script" path="res://scripts/weapons/weapon_manager.gd" id="4_weapon_manager"]
-[ext_resource type="Script" path="res://scripts/weapons/rifle_weapon.gd" id="5_rifle_weapon"]
+[ext_resource type="Script" uid="uid://ddipckwkesshy" path="res://scripts/weapons/weapon_manager.gd" id="4_weapon_manager"]
+[ext_resource type="Script" uid="uid://bdocbekp4weab" path="res://scripts/weapons/rifle_weapon.gd" id="5_rifle_weapon"]
 [ext_resource type="Resource" path="res://resources/weapons/rifle.tres" id="6_rifle_resource"]
-
-[sub_resource type="Resource" id="Resource_heavy_rifle"]
-script = ExtResource("6_rifle_resource")
-weapon_name = "Heavy Rifle"
-weapon_id = 1
-damage = 40.0
-fire_rate = 0.25
-max_range = 300.0
-recoil_duration = 0.15
-recoil_strength = 0.15
-bob_frequency = 1.8
-bob_amplitude = 0.06
-weapon_position = Vector3(0.3, -0.25, -0.5)
-is_hitscan = true
-collision_mask = 4294967295
+[ext_resource type="Script" uid="uid://f4e8rh7n2fp2" path="res://scripts/weapons/melee_weapon.gd" id="7_melee_weapon"]
+[ext_resource type="Resource" path="res://resources/weapons/stick.tres" id="8_stick_resource"]
+[ext_resource type="Script" uid="uid://fn7ego1lc2ui" path="res://scripts/weapons/block_placer_weapon.gd" id="9_block_placer_weapon"]
+[ext_resource type="Resource" path="res://resources/weapons/block_placer.tres" id="10_block_placer_resource"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 height = 2.4
@@ -41,6 +30,17 @@ ao_light_affect = 0.5
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_player"]
 material = SubResource("StandardMaterial3D_player")
 height = 2.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stick"]
+albedo_color = Color(0.4, 0.25, 0.15, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_stick"]
+material = SubResource("StandardMaterial3D_stick")
+size = Vector3(0.05, 0.05, 0.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_stick_hit"]
+size = Vector3(0.3, 0.3, 0.9)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_weapon"]
 albedo_color = Color(0.12, 0.13, 0.14, 1)
@@ -76,6 +76,39 @@ size = Vector3(0.06, 0.15, 0.08)
 material = SubResource("StandardMaterial3D_weapon")
 size = Vector3(0.05, 0.12, 0.05)
 
+[sub_resource type="Resource" id="Resource_heavy_rifle"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wrench_accent"]
+albedo_color = Color(0.9, 0.6, 0.2, 1)
+metallic = 0.3
+roughness = 0.6
+emission_enabled = true
+emission = Color(0.3, 0.18, 0.06, 1)
+emission_energy_multiplier = 0.1
+
+[sub_resource type="BoxMesh" id="BoxMesh_wrench_handle"]
+material = SubResource("StandardMaterial3D_wrench_accent")
+size = Vector3(0.04, 0.04, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wrench"]
+albedo_color = Color(0.6, 0.6, 0.65, 1)
+metallic = 0.9
+metallic_specular = 0.7
+roughness = 0.3
+rim_enabled = true
+rim = 0.4
+rim_tint = 0.2
+ao_enabled = true
+ao_light_affect = 0.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_wrench_head"]
+material = SubResource("StandardMaterial3D_wrench")
+size = Vector3(0.08, 0.05, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wrench_jaw"]
+material = SubResource("StandardMaterial3D_wrench")
+size = Vector3(0.05, 0.02, 0.06)
+
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
 properties/0/path = NodePath(".:position")
 properties/0/spawn = true
@@ -95,7 +128,6 @@ properties/4/replication_mode = 1
 
 [node name="FPSPlayer" type="CharacterBody3D" groups=["players"]]
 script = ExtResource("1_player_script")
-use_weapon_system = true
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
@@ -111,8 +143,26 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true
 
+[node name="Stick" type="Node3D" parent="Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+script = ExtResource("7_melee_weapon")
+weapon_data = ExtResource("8_stick_resource")
+
+[node name="StickMesh" type="MeshInstance3D" parent="Head/Camera3D/Stick"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.4)
+mesh = SubResource("BoxMesh_stick")
+
+[node name="HitArea" type="Area3D" parent="Head/Camera3D/Stick"]
+collision_layer = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Head/Camera3D/Stick/HitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.4)
+shape = SubResource("BoxShape3D_stick_hit")
+disabled = true
+
 [node name="Weapon" type="Node3D" parent="Head/Camera3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+visible = false
 script = ExtResource("5_rifle_weapon")
 weapon_data = ExtResource("6_rifle_resource")
 
@@ -159,6 +209,24 @@ mesh = SubResource("BoxMesh_magazine")
 [node name="Grip" type="MeshInstance3D" parent="Head/Camera3D/HeavyRifle"]
 transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, -0.1, 0.15)
 mesh = SubResource("BoxMesh_grip")
+
+[node name="BlockPlacerTool" type="Node3D" parent="Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.25, -0.5)
+visible = false
+script = ExtResource("9_block_placer_weapon")
+weapon_data = ExtResource("10_block_placer_resource")
+
+[node name="Handle" type="MeshInstance3D" parent="Head/Camera3D/BlockPlacerTool"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.15)
+mesh = SubResource("BoxMesh_wrench_handle")
+
+[node name="Head" type="MeshInstance3D" parent="Head/Camera3D/BlockPlacerTool"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.16)
+mesh = SubResource("BoxMesh_wrench_head")
+
+[node name="Jaw" type="MeshInstance3D" parent="Head/Camera3D/BlockPlacerTool"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0.02, -0.19)
+mesh = SubResource("BoxMesh_wrench_jaw")
 
 [node name="WeaponManager" type="Node" parent="."]
 script = ExtResource("4_weapon_manager")
@@ -358,6 +426,61 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.2, 0.1, 1)
 theme_override_font_sizes/font_size = 32
 text = "DANGER TIME!"
+horizontal_alignment = 1
+
+[node name="PauseMenu" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="HUD/PauseMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.7)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HUD/PauseMenu"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -75.0
+offset_right = 100.0
+offset_bottom = 75.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="HUD/PauseMenu/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="ToggleDebugButton" type="Button" parent="HUD/PauseMenu/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Toggle Debug Visuals"
+
+[node name="QuitButton" type="Button" parent="HUD/PauseMenu/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Quit Game"
+
+[node name="ResumeLabel" type="Label" parent="HUD/PauseMenu/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Press ESC to resume"
 horizontal_alignment = 1
 
 [node name="BlockPlacer" type="Node" parent="."]

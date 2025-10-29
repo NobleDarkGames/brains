@@ -6,7 +6,7 @@ extends Node
 const EVENT_NAME := "Danger Time"  # TODO: Replace with final name
 
 # Multiplayer settings
-var is_solo_mode := false
+var is_solo_mode := true  # Default to solo mode for testing
 var is_host := false
 var server_address := "127.0.0.1"
 var server_port := 7777
@@ -24,6 +24,12 @@ var normal_time_duration := 240.0  # 4 minutes of normal gameplay
 var danger_time_duration := 60.0   # 1 minute of danger time
 var danger_time_warning_seconds := 10.0  # Warning before danger time starts
 
+# Block building settings
+var block_size := 1.5  # Size of building blocks (1.5m allows players/zombies to fit through gaps)
+
+# Debug settings
+var debug_visuals := false  # Show collision shapes and other debug visuals
+
 
 func reset():
 	"""Reset all state to defaults"""
@@ -40,3 +46,4 @@ func reset():
 	normal_time_duration = 240.0
 	danger_time_duration = 60.0
 	danger_time_warning_seconds = 10.0
+	block_size = 1.5
