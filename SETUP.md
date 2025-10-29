@@ -1,4 +1,4 @@
-# RL Zombie FPS - Setup Guide
+# Brains - Setup Guide
 
 ## Overview
 This project uses **Godot RL Agents** to train zombie enemies via reinforcement learning to hunt and attack players in a multiplayer FPS environment.

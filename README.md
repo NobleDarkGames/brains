@@ -1,4 +1,4 @@
-# RL Zombie FPS - Real-Time Learning
+# Brains - Real-Time Learning Zombie FPS
 
 A multiplayer first-person shooter where **zombie enemies learn in real-time** during gameplay using reinforcement learning. Zombies train while players are in the world, continuously improving their hunting and attacking strategies.
 

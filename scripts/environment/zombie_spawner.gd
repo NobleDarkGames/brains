@@ -42,7 +42,13 @@ func _ready():
 	if auto_detect_player_spawns:
 		_detect_player_spawn_points()
 
-	# Optionally validate player spawn points
+	# Defer physics-dependent operations until after scene is ready
+	call_deferred("_initialize_spawning")
+
+
+func _initialize_spawning():
+	"""Initialize spawning after physics is ready (called deferred from _ready)"""
+	# Optionally validate player spawn points (requires physics to be ready)
 	if validate_spawn_positions and not player_spawn_points.is_empty():
 		validate_player_spawn_points()
 
@@ -74,7 +80,6 @@ func spawn_zombie(index: int = -1) -> Node3D:
 
 	# Instance zombie
 	var zombie = zombie_scene.instantiate()
-	zombie.global_position = spawn_pos
 
 	# Server owns all zombies
 	zombie.set_multiplayer_authority(1)
@@ -86,9 +91,12 @@ func spawn_zombie(index: int = -1) -> Node3D:
 	# Configure AI controller
 	var ai_controller = zombie.get_node_or_null("AIController")
 
+	# Add to scene FIRST (use force_readable_name=true for multiplayer)
+	# This triggers _ready() which adds to AGENT group
+	add_child(zombie, true)
 
-	# Add to scene (this triggers _ready() which adds to AGENT group)
-	add_child(zombie)
+	# Now set position (requires node to be in tree)
+	zombie.global_position = spawn_pos
 	spawned_zombies.append(zombie)
 
 	# Connect to death signal for respawning

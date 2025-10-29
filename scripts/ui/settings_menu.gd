@@ -189,6 +189,9 @@ const REWARD_TEMPLATES = {
 
 
 func _ready():
+	# Always process even if tree is paused by Sync node
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
 	# Ensure mouse is visible for menu interaction
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

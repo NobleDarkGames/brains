@@ -110,8 +110,17 @@ class GDRLManager:
         max_steps = training.get('max_episode_steps', 100000)
         viz = training.get('visualization', False)
 
+        # Find gdrl executable (check venv first)
+        gdrl_cmd = 'gdrl'
+        venv_gdrl = Path('.venv/bin/gdrl')
+        if venv_gdrl.exists():
+            gdrl_cmd = str(venv_gdrl.absolute())
+            self._print_status(f"Using venv gdrl: {gdrl_cmd}", "info")
+        else:
+            self._print_status("Using system gdrl (or expecting it in PATH)", "info")
+
         # Build GDRL command
-        cmd = ['gdrl', '--env=gdrl', f'--speedup={speedup}', f'--max_episode_steps={max_steps}']
+        cmd = [gdrl_cmd, '--env=gdrl', f'--speedup={speedup}', f'--max_episode_steps={max_steps}']
 
         if viz:
             cmd.append('--viz')
@@ -122,29 +131,36 @@ class GDRLManager:
         self._print_status(f"Max episode steps: {max_steps}", "info")
 
         try:
-            # Start GDRL process
+            # Start GDRL process - let output go to terminal
+            self._print_status("Starting GDRL process...", "info")
             self.gdrl_process = subprocess.Popen(
                 cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-                bufsize=1
+                # Let GDRL output show in terminal
+                stdout=None,
+                stderr=None
             )
 
-            self._print_status("GDRL process started", "success")
+            self._print_status("GDRL process started (PID: {})".format(self.gdrl_process.pid), "success")
 
-            # Wait for port to be ready
-            if not self.check_port_ready(port, timeout=30):
-                self._print_status("GDRL server failed to start", "error")
+            # Give it a moment to start
+            time.sleep(2)
+
+            # Check if it crashed immediately
+            if self.gdrl_process.poll() is not None:
+                self._print_status("GDRL process exited immediately!", "error")
+                self._print_status(f"Exit code: {self.gdrl_process.returncode}", "error")
+                self._print_status("Check GDRL output above for errors", "warning")
                 return False
 
-            self._print_status("GDRL server is ready!", "success")
+            # GDRL is now waiting for Godot to connect
+            self._print_status("GDRL server started - waiting for Godot connection", "success")
             return True
 
         except FileNotFoundError:
             self._print_status("Error: 'gdrl' command not found", "error")
-            self._print_status("Make sure godot-rl is installed in your venv", "warning")
-            self._print_status("Run: source .venv/bin/activate", "info")
+            self._print_status("Make sure godot-rl is installed", "warning")
+            self._print_status("Install: source .venv/bin/activate && pip install godot-rl", "info")
+            self._print_status("Or check if .venv/bin/gdrl exists", "info")
             return False
         except Exception as e:
             self._print_status(f"Failed to start GDRL: {e}", "error")

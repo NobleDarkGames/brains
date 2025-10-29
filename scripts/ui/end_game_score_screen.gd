@@ -11,6 +11,8 @@ const PlayerScoreCard = preload("res://scenes/ui/player_score_card.tscn")
 
 
 func _ready():
+	# CRITICAL: Always process even if tree is paused by Sync node
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	hide()
 
 
@@ -54,16 +56,26 @@ func show_end_screen(session_duration: float, max_duration: float, results: Arra
 
 func _on_return_to_menu_pressed() -> void:
 	"""Return to main menu"""
+	# Ensure tree is unpaused before scene change
+	get_tree().paused = false
+
 	# Scene change will handle cleanup, but queue_free to be explicit
 	queue_free()
-	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+	# Use deferred call to ensure cleanup completes
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/ui/main_menu.tscn")
 
 
 func _on_play_again_pressed() -> void:
 	"""Reload the current game scene to play again"""
+	# Ensure tree is unpaused before scene reload
+	get_tree().paused = false
+
 	# Remove this UI before reload to ensure clean state
 	queue_free()
-	get_tree().reload_current_scene()
+
+	# Use deferred call to ensure cleanup completes
+	get_tree().call_deferred("reload_current_scene")
 
 
 func _format_time(seconds: float) -> String:

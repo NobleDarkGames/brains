@@ -22,6 +22,11 @@ var connected = false
 var message_center
 var should_connect = true
 
+# Reconnection support
+var reconnect_timer: float = 0.0
+var reconnect_interval: float = 2.0  # Try reconnecting every 2 seconds
+var last_connection_attempt: float = 0.0
+
 var all_agents: Array
 var agents_training: Array
 ## Policy name of each agent, for use with multi-policy multi-agent RL cases
@@ -212,6 +217,9 @@ func _training_process():
 			_send_dict_as_json_message(reply)
 
 		var handled = handle_message()
+	else:
+		# Not connected - attempt reconnection
+		_attempt_reconnection()
 
 
 func _inference_process():
@@ -374,8 +382,13 @@ func _get_dict_json_message():
 	while stream.get_available_bytes() == 0:
 		stream.poll()
 		if stream.get_status() != 2:
-			print("server disconnected status, closing")
-			get_tree().quit()
+			# Server disconnected - mark as disconnected and trigger reconnection
+			if connected:
+				print("[Sync] GDRL server disconnected (status: %d), will attempt reconnection" % stream.get_status())
+				connected = false
+				# Reset state flags for clean reconnection
+				just_reset = false
+				need_to_send_obs = false
 			return null
 
 		OS.delay_usec(10)
@@ -422,6 +435,42 @@ func connect_to_server():
 	return stream.get_status() == 2
 
 
+func _attempt_reconnection():
+	"""Attempt to reconnect to GDRL server after disconnection"""
+	# Don't attempt reconnection until initialization is complete
+	if not initialized:
+		return
+
+	var current_time = Time.get_ticks_msec() / 1000.0
+
+	# Rate limit reconnection attempts
+	if current_time - last_connection_attempt < reconnect_interval:
+		return
+
+	last_connection_attempt = current_time
+	print("[Sync] Attempting to reconnect to GDRL server...")
+
+	# Try to connect
+	if connect_to_server():
+		print("[Sync] Reconnection successful! Re-establishing training session...")
+
+		# Re-do handshake and environment info exchange
+		_handshake()
+		_send_env_info()
+
+		# Mark as connected
+		connected = true
+
+		# Reset state for fresh training session
+		just_reset = false
+		need_to_send_obs = false
+
+		print("[Sync] Training session re-established successfully")
+	else:
+		# Connection failed, will try again after interval
+		pass
+
+
 func _get_args():
 	print("getting command line arguments")
 	var arguments = {}
@@ -463,6 +512,12 @@ func disconnect_from_server():
 func handle_message() -> bool:
 	# get json message: reset, step, close
 	var message = _get_dict_json_message()
+
+	# Check if message is valid (could be null on disconnect or parse error)
+	if message == null or not message.has("type"):
+		push_warning("Received invalid message from GDRL server (null or missing 'type' key)")
+		return false
+
 	if message["type"] == "close":
 		print("received close message, closing game")
 		get_tree().quit()

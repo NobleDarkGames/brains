@@ -129,15 +129,17 @@ func spawn_player(peer_id: int):
 	player.name = str(peer_id)  # Name must match peer_id for multiplayer authority
 	player.player_id = peer_id
 
-	# Set spawn position
+	# Get spawn position
 	var spawn_pos = get_spawn_position()
 	print("[GameManager] Spawning player at: ", spawn_pos)
-	player.global_position = spawn_pos
-	player.set_spawn_point(spawn_pos)
 
-	# Add to scene
+	# Add to scene FIRST before setting global_position
 	print("[GameManager] Adding player to scene tree...")
 	add_child(player)
+
+	# Now set position and spawn point (requires node to be in tree)
+	player.global_position = spawn_pos
+	player.set_spawn_point(spawn_pos)
 	players[peer_id] = player
 	print("[GameManager] Player spawned successfully! Total players: ", players.size())
 
@@ -234,6 +236,10 @@ func _start_session() -> void:
 ## Called when session ends (timer expires, all players dead, or manual quit)
 func _on_session_ended(results: Array) -> void:
 	print("[GameManager] Session ended, showing end game screen...")
+
+	# CRITICAL: Unpause tree so UI can be interacted with
+	# Sync node might have paused during GDRL restart - override it
+	get_tree().paused = false
 
 	# Instantiate and show end game score screen
 	var end_screen_scene = preload("res://scenes/ui/end_game_score_screen.tscn")

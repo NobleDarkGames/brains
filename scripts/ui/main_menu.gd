@@ -3,6 +3,9 @@ extends Control
 ## Provides access to single-player, multiplayer, and spectator modes
 
 func _ready():
+	# Always process even if tree is paused by Sync node
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
 	# Make sure mouse is visible in menu
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

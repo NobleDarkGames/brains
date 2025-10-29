@@ -10,6 +10,8 @@ signal spectate_requested
 
 
 func _ready():
+	# Always process even if tree is paused by Sync node
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	hide()
 
 

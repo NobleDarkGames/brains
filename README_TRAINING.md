@@ -5,8 +5,10 @@
 ### Step 1: Start GDRL Manager
 ```bash
 # In terminal (from project root)
-source .venv/bin/activate
 python train.py
+
+# Note: Script will auto-find .venv/bin/gdrl
+# No need to activate venv!
 ```
 
 ### Step 2: Open Godot Editor
@@ -21,20 +23,20 @@ Press F6 (or click Play Scene) in Godot Editor to start training!
 ┌─────────────────────────────────────────┐
 │  Terminal: train.py                     │
 │  ✓ GDRL server started                  │
-│  ✓ Waiting for game session...          │
+│  ✓ Waiting for Godot connection...      │
 └─────────────────────────────────────────┘
+                  ▲
+                  │ Port 11008 (GDRL listens)
                   │
-                  │ Port 11008
-                  ▼
 ┌─────────────────────────────────────────┐
 │  Godot Editor                           │
 │  • You press F6 to play scene           │
+│  • Sync node connects to GDRL           │
 │  • GameSessionManager starts session    │
-│  • Zombies connect to GDRL              │
-│  • Training begins!                     │
+│  • Zombies begin training!              │
 └─────────────────────────────────────────┘
                   │
-                  │ Marker file
+                  │ Marker file (on session end)
                   ▼
 ┌─────────────────────────────────────────┐
 │  Terminal: train.py                     │

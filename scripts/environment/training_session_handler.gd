@@ -11,14 +11,41 @@ signal training_checkpoint_requested()
 
 
 func _ready():
-	# Connect to GameSessionManager signals
-	var session_manager = get_node_or_null("/root/GameSessionManager")
-	if session_manager:
+	# GameSessionManager is not an autoload, so we need to wait for scene to load
+	# We'll defer the connection and search for it in the scene tree
+	call_deferred("_connect_to_session_manager")
+
+
+func _connect_to_session_manager():
+	"""Find and connect to GameSessionManager (deferred to ensure scene is loaded)"""
+	print("[TrainingSessionHandler] Attempting to find GameSessionManager...")
+
+	# Try to find GameSessionManager by group
+	var session_managers = get_tree().get_nodes_in_group("session_manager")
+	print("[TrainingSessionHandler] Found %d nodes in 'session_manager' group" % session_managers.size())
+
+	if session_managers.size() > 0:
+		var session_manager = session_managers[0]
 		session_manager.session_started.connect(_on_game_session_started)
 		session_manager.session_ended.connect(_on_game_session_ended)
-		print("[TrainingSessionHandler] Connected to GameSessionManager")
+		print("[TrainingSessionHandler] ✓ Connected to GameSessionManager!")
 	else:
-		push_warning("[TrainingSessionHandler] GameSessionManager not found - training session signals will not work")
+		# Not a warning - game might not have loaded yet
+		print("[TrainingSessionHandler] GameSessionManager not found yet, listening for node_added signal...")
+		# Connect to scene change signal to try again
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _on_node_added(node: Node):
+	"""Check if newly added node is GameSessionManager"""
+	if node.is_in_group("session_manager"):
+		# Found it! Connect now
+		print("[TrainingSessionHandler] Detected GameSessionManager being added to scene!")
+		node.session_started.connect(_on_game_session_started)
+		node.session_ended.connect(_on_game_session_ended)
+		print("[TrainingSessionHandler] ✓ Connected to GameSessionManager!")
+		# Disconnect from node_added signal (we're done)
+		get_tree().node_added.disconnect(_on_node_added)
 
 
 func _on_game_session_started():
