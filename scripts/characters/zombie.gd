@@ -323,6 +323,48 @@ func spawn_block_drops() -> void:
 	# Add to scene
 	get_tree().root.call_deferred("add_child", pickup)
 
+	# 70% chance to also drop ammo
+	if randf() < 0.7:
+		var ammo_amount = randi_range(5, 10)
+
+		# Create ammo pickup
+		var ammo_pickup = Area3D.new()
+		ammo_pickup.script = ItemPickupScript
+
+		# Configure as ammo
+		ammo_pickup.call_deferred("setup", "ammo", ammo_amount)
+
+		# Add collision shape (same as blocks)
+		var ammo_collision = CollisionShape3D.new()
+		var ammo_sphere = SphereShape3D.new()
+		ammo_sphere.radius = 2.0
+		ammo_collision.shape = ammo_sphere
+		ammo_pickup.add_child(ammo_collision)
+
+		# Add visual mesh - cylinder for bullet/ammo
+		var ammo_mesh_instance = MeshInstance3D.new()
+		var cylinder_mesh = CylinderMesh.new()
+		cylinder_mesh.top_radius = 0.15
+		cylinder_mesh.bottom_radius = 0.15
+		cylinder_mesh.height = 0.4
+
+		# Create brass/gold material for ammo
+		var ammo_material = StandardMaterial3D.new()
+		ammo_material.albedo_color = Color(0.85, 0.65, 0.13, 1)  # Gold/brass color
+		ammo_material.metallic = 0.7
+		ammo_material.roughness = 0.3
+		cylinder_mesh.material = ammo_material
+
+		ammo_mesh_instance.mesh = cylinder_mesh
+		ammo_pickup.add_child(ammo_mesh_instance)
+
+		# Spawn slightly offset from block drop so they don't overlap
+		var ammo_drop_position = drop_position + Vector3(0.5, 0, 0.5)
+		ammo_pickup.global_position = ammo_drop_position
+
+		# Add to scene
+		get_tree().root.call_deferred("add_child", ammo_pickup)
+
 
 ## Get health
 func get_health() -> float:

@@ -461,6 +461,14 @@ func respawn() -> void:
 	if score_tracker:
 		score_tracker.on_respawn()
 
+	# Reset inventory to starting values
+	var inventory = get_node_or_null("PlayerInventory")
+	if inventory:
+		inventory.block_count = 25
+		inventory.ammo_count = 60
+		inventory.blocks_changed.emit(inventory.block_count)
+		inventory.ammo_changed.emit(inventory.ammo_count)
+
 	global_position = spawn_position
 	rotation = spawn_rotation
 	velocity = Vector3.ZERO

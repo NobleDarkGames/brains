@@ -65,6 +65,8 @@ func _on_body_entered(body: Node3D) -> void:
 	match item_type:
 		"blocks":
 			inventory.add_blocks(amount)
+		"ammo":
+			inventory.add_ammo(amount)
 		_:
 			push_warning("ItemPickup: Unknown item type: %s" % item_type)
 

@@ -26,8 +26,17 @@ func try_shoot(camera: Camera3D) -> bool:
 	if _shot_cooldown > 0:
 		return false
 
+	# Check if player has ammo
+	var inventory = _get_inventory()
+	if not inventory or not inventory.has_ammo(1):
+		return false  # No ammo
+
 	# Perform the shoot with exact working raycast code
 	_shoot_rifle(camera)
+
+	# Consume ammo
+	if inventory:
+		inventory.try_spend_ammo(1)
 
 	# Update cooldown and recoil
 	if weapon_data:
@@ -119,3 +128,13 @@ func _get_player() -> Node:
 ## Set player reference (for optimization)
 func set_player_reference(player: Node) -> void:
 	player_reference = player
+
+
+## Get inventory reference from player
+func _get_inventory() -> Node:
+	var player := _get_player()
+	if not player:
+		return null
+
+	var inventory = player.get_node_or_null("PlayerInventory")
+	return inventory
