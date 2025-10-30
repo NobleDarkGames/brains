@@ -58,6 +58,12 @@ func _ready():
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 
+	# Wait for StructureBuilder to finish building blocks AND physics to be ready
+	# StructureBuilder waits 0.5s, so 1.0s ensures blocks are built
+	await get_tree().create_timer(1.0).timeout
+	# Also wait for physics frame to ensure space_state is accessible
+	await get_tree().physics_frame
+
 	# Handle different game modes
 	if GlobalGameState.is_solo_mode:
 		# Single-player mode - spawn local player without multiplayer
@@ -153,14 +159,128 @@ func spawn_player(peer_id: int):
 			player.respawned.connect(func(): session_manager.on_player_respawn(peer_id))
 
 
-## Get next spawn position
+## Get next spawn position with validation
 func get_spawn_position() -> Vector3:
 	if spawn_points.is_empty():
 		return Vector3.ZERO
 
-	var pos = spawn_points[next_spawn_index % spawn_points.size()]
-	next_spawn_index += 1
-	return pos
+	# Try each spawn point in sequence
+	var attempts = 0
+	var max_attempts = spawn_points.size() * 2  # Try each point twice
+
+	while attempts < max_attempts:
+		var base_pos = spawn_points[next_spawn_index % spawn_points.size()]
+		next_spawn_index += 1
+		attempts += 1
+
+		# Try to find a safe position near this spawn point
+		var safe_pos = find_safe_spawn_position(base_pos)
+		if safe_pos != Vector3.ZERO:
+			return safe_pos
+
+	# Fallback: return first spawn point without validation
+	push_warning("[GameManager] Could not find safe spawn position after ", max_attempts, " attempts")
+	return spawn_points[0]
+
+
+## Find a safe spawn position near the given preferred position
+## Checks for: ground, no ceiling, no GridMap blocks, 10m from zombies
+func find_safe_spawn_position(preferred_pos: Vector3, max_search_radius: float = 20.0) -> Vector3:
+	# Try the preferred position first
+	var result = _validate_spawn_position(preferred_pos)
+	if result.valid:
+		return result.position
+
+	# Spiral search outward from preferred position
+	var search_points = [
+		Vector3(0, 0, 0),  # Center (already tried above, but keep for clarity)
+		# Ring 1 (5m radius)
+		Vector3(5, 0, 0), Vector3(-5, 0, 0), Vector3(0, 0, 5), Vector3(0, 0, -5),
+		Vector3(3.5, 0, 3.5), Vector3(-3.5, 0, 3.5), Vector3(3.5, 0, -3.5), Vector3(-3.5, 0, -3.5),
+		# Ring 2 (10m radius)
+		Vector3(10, 0, 0), Vector3(-10, 0, 0), Vector3(0, 0, 10), Vector3(0, 0, -10),
+		Vector3(7, 0, 7), Vector3(-7, 0, 7), Vector3(7, 0, -7), Vector3(-7, 0, -7),
+		# Ring 3 (15m radius)
+		Vector3(15, 0, 0), Vector3(-15, 0, 0), Vector3(0, 0, 15), Vector3(0, 0, -15),
+		Vector3(10.5, 0, 10.5), Vector3(-10.5, 0, 10.5), Vector3(10.5, 0, -10.5), Vector3(-10.5, 0, -10.5),
+	]
+
+	for offset in search_points:
+		if offset.length() > max_search_radius:
+			continue
+
+		var test_pos = preferred_pos + offset
+		result = _validate_spawn_position(test_pos)
+		if result.valid:
+			return result.position
+
+	# No safe position found
+	return Vector3.ZERO
+
+
+## Validate a spawn position and return corrected ground-snapped position
+## Returns: {"valid": bool, "position": Vector3}
+func _validate_spawn_position(pos: Vector3) -> Dictionary:
+	var space_state = get_tree().root.get_world_3d().direct_space_state
+	if not space_state:
+		return {"valid": true, "position": pos}  # Can't validate, assume safe
+
+	# 1. Check ground exists (raycast down)
+	var raycast_height = 10.0
+	var max_ground_distance = 20.0
+	var ray_start = pos + Vector3.UP * raycast_height
+	var ray_end = pos - Vector3.UP * max_ground_distance
+
+	var ground_query = PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+	ground_query.collide_with_areas = false
+	ground_query.collide_with_bodies = true
+
+	var ground_result = space_state.intersect_ray(ground_query)
+	if ground_result.is_empty():
+		return {"valid": false, "position": pos}  # No ground found
+
+	# Use actual ground height
+	var ground_height = ground_result.position.y
+	var corrected_pos = Vector3(pos.x, ground_height + 1.0, pos.z)  # 1m above ground
+
+	# 2. Check no ceiling above (raycast up from corrected position)
+	var ceiling_check_start = corrected_pos
+	var ceiling_check_end = corrected_pos + Vector3.UP * 3.0  # Check 3m above
+
+	var ceiling_query = PhysicsRayQueryParameters3D.create(ceiling_check_start, ceiling_check_end)
+	ceiling_query.collide_with_areas = false
+	ceiling_query.collide_with_bodies = true
+
+	var ceiling_result = space_state.intersect_ray(ceiling_query)
+	if not ceiling_result.is_empty():
+		return {"valid": false, "position": pos}  # Ceiling/obstruction above
+
+	# 3. Check GridMap cells are not occupied at spawn position
+	var gridmap = get_tree().get_first_node_in_group("gridmap")
+	if gridmap and gridmap is GridMap:
+		# Check a 2x3x2 volume for player (width, height, depth)
+		var check_positions = [
+			corrected_pos,  # Center
+			corrected_pos + Vector3(0, 1, 0),  # Head level
+			corrected_pos + Vector3(0, 2, 0),  # Above head
+		]
+
+		for check_pos in check_positions:
+			var grid_pos = gridmap.local_to_map(gridmap.to_local(check_pos))
+			var cell_item = gridmap.get_cell_item(grid_pos)
+			if cell_item != GridMap.INVALID_CELL_ITEM:
+				return {"valid": false, "position": pos}  # Block in the way
+
+	# 4. Check minimum distance from all zombies (10m)
+	var min_zombie_distance = 10.0
+	var zombies = get_tree().get_nodes_in_group("zombies")
+	for zombie in zombies:
+		if is_instance_valid(zombie) and zombie is Node3D:
+			var distance = corrected_pos.distance_to(zombie.global_position)
+			if distance < min_zombie_distance:
+				return {"valid": false, "position": pos}  # Too close to zombie
+
+	return {"valid": true, "position": corrected_pos}  # All checks passed!
 
 
 ## Remove player
