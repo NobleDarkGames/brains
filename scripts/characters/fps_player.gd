@@ -14,7 +14,7 @@ signal respawned
 # Movement parameters
 @export var move_speed: float = 5.0
 @export var sprint_speed: float = 8.0
-@export var jump_velocity: float = 6.5
+@export var jump_velocity: float = 7.5
 @export var mouse_sensitivity: float = 0.002
 
 # Combat parameters - Can be overridden by weapon resource
@@ -49,6 +49,11 @@ var bob_amplitude: float = 0.05
 var weapon_base_position: Vector3 = Vector3.ZERO
 var recoil_time: float = 0.0
 
+# Camera shake
+var camera_shake_amount: float = 0.0
+var camera_shake_decay: float = 5.0  # How fast shake fades
+var camera_base_rotation: Vector3 = Vector3.ZERO
+
 # Node references
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var head: Node3D = $Head
@@ -62,6 +67,8 @@ var recoil_time: float = 0.0
 @onready var pause_menu: Control = get_node_or_null("HUD/PauseMenu")
 @onready var pause_score_display: Label = get_node_or_null("HUD/PauseMenu/Panel/VBoxContainer/ScoreScrollContainer/ScoreDisplay")
 @onready var score_tracker: Node = get_node_or_null("ScoreTracker")
+@onready var damage_indicator: Control = get_node_or_null("HUD/DamageIndicator")
+@onready var kill_feed: Control = get_node_or_null("HUD/KillFeed")
 
 
 func _ready() -> void:
@@ -72,6 +79,9 @@ func _ready() -> void:
 
 	# Listen for new zombies spawning
 	get_tree().node_added.connect(_on_node_added)
+
+	# Connect to DangerTimeManager for camera shake effect
+	DangerTimeManager.danger_time_started.connect(_on_danger_time_started)
 
 	# Apply settings from GlobalGameState
 	max_health = GlobalGameState.player_health
@@ -193,12 +203,14 @@ func _physics_process(delta: float) -> void:
 
 	# Check if player fell off map
 	if global_position.y < -10.0:
-		print("[FPSPlayer] ", name, " fell off map! Respawning...")
 		_respawn()
 		return
 
 	# Weapon bobbing
 	_update_weapon_bob(delta)
+
+	# Camera shake
+	_update_camera_shake(delta)
 
 	# Update shot cooldown
 	if shot_cooldown > 0:
@@ -298,9 +310,8 @@ func _on_weapon_shot(_weapon: Weapon) -> void:
 func _on_zombie_damaged(damage: float) -> void:
 	if score_tracker:
 		score_tracker.on_damage_dealt(damage)
-		print("[FPSPlayer] Tracked %.1f damage from weapon. Total damage dealt: %.1f" % [damage, score_tracker.damage_dealt])
 	else:
-		print("[FPSPlayer] WARNING: No score_tracker found! Cannot track damage.")
+		push_warning("[FPSPlayer] No score_tracker found! Cannot track damage.")
 
 
 func _on_block_placed(_position: Vector3i) -> void:
@@ -387,22 +398,31 @@ func shoot() -> void:
 			# Track damage dealt for scoring
 			if score_tracker:
 				score_tracker.on_damage_dealt(damage_per_shot)
-				print("[FPSPlayer] Tracked %.1f damage. Total damage dealt: %.1f" % [damage_per_shot, score_tracker.damage_dealt])
 			else:
-				print("[FPSPlayer] WARNING: No score_tracker found! Cannot track damage.")
+				push_warning("[FPSPlayer] No score_tracker found! Cannot track damage.")
 
 			# Visual feedback: brief color flash on hit
 			_show_hit_effect(hit_object)
 
+			# Crosshair hit feedback (red flash)
+			_flash_crosshair(UITheme.CROSSHAIR_HIT, 0.15)
+
 
 ## Apply damage to this player
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, attacker_position: Vector3 = Vector3.ZERO) -> void:
 	if is_dead:
 		return
 
 	health -= amount
 	health = max(0, health)
 	health_changed.emit(health)
+
+	# Pulse health bar on damage
+	_pulse_health_bar()
+
+	# Show damage indicator if position provided
+	if attacker_position != Vector3.ZERO and damage_indicator and damage_indicator.has_method("show_damage_from_position"):
+		damage_indicator.show_damage_from_position(attacker_position, self)
 
 	# Track damage taken for scoring
 	if score_tracker:
@@ -414,10 +434,10 @@ func take_damage(amount: float) -> void:
 
 ## Take damage via RPC (networked)
 @rpc("any_peer", "call_local", "reliable")
-func take_damage_rpc(amount: float, from_peer: int) -> void:
+func take_damage_rpc(amount: float, from_peer: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
 	# Authority validates and applies damage
 	if is_multiplayer_authority():
-		take_damage(amount)
+		take_damage(amount, attacker_position)
 
 
 ## Handle player death
@@ -432,6 +452,10 @@ func die() -> void:
 	# Track death for scoring
 	if score_tracker:
 		score_tracker.on_death()
+
+	# Reset kill streak
+	if kill_feed and kill_feed.has_method("reset_streak"):
+		kill_feed.reset_streak()
 
 	# Notify game session manager if it exists
 	var session_manager = get_tree().get_first_node_in_group("session_manager")
@@ -559,17 +583,46 @@ func _update_weapon_bob(delta: float) -> void:
 	weapon.position = weapon.position.lerp(target_position, delta * 15.0)
 
 
-## Flash crosshair white when shooting
-func _flash_crosshair() -> void:
+## Update camera shake effect
+func _update_camera_shake(delta: float) -> void:
+	if not camera or not is_multiplayer_authority():
+		return
+
+	# Decay shake over time
+	if camera_shake_amount > 0:
+		camera_shake_amount -= delta * camera_shake_decay
+		camera_shake_amount = max(camera_shake_amount, 0.0)
+
+		# Apply random offset based on shake amount
+		var shake_offset := Vector3(
+			randf_range(-camera_shake_amount, camera_shake_amount),
+			randf_range(-camera_shake_amount, camera_shake_amount),
+			0.0
+		)
+
+		# Apply shake to camera rotation
+		camera.rotation_degrees = camera_base_rotation + shake_offset
+	else:
+		# Reset to base rotation when shake is done
+		camera.rotation_degrees = camera_base_rotation
+
+
+## Trigger camera shake with specified intensity
+func shake_camera(intensity: float = 1.0) -> void:
+	camera_shake_amount = intensity
+
+
+## Flash crosshair with specified color and duration
+func _flash_crosshair(flash_color: Color = UITheme.CROSSHAIR_DEFAULT, duration: float = 0.05) -> void:
 	if not crosshair:
 		return
 
 	for child in crosshair.get_children():
 		if child is ColorRect:
-			child.color = Color(1, 1, 1, 1)
-			await get_tree().create_timer(0.05).timeout
-			if is_instance_valid(child):
-				child.color = Color(1, 1, 1, 0.8)
+			# Smoothly transition to flash color
+			var tween := create_tween()
+			tween.tween_property(child, "color", flash_color, duration * 0.3)
+			tween.tween_property(child, "color", UITheme.CROSSHAIR_DEFAULT, duration * 0.7)
 
 
 ## Update health bar UI
@@ -580,20 +633,31 @@ func _update_health_bar() -> void:
 	# Calculate health percentage
 	var health_percent := health / max_health
 
-	# Update fill bar width
+	# Update fill bar width with smooth animation
 	var bar_width := 244.0  # 250 - 6 (3px margin on each side)
-	health_fill.offset_right = -3.0 + (bar_width * (1.0 - health_percent))
+	var target_offset := -3.0 + (bar_width * (1.0 - health_percent))
+
+	var tween := create_tween()
+	tween.tween_property(health_fill, "offset_right", target_offset, 0.2)
 
 	# Update text
 	health_text.text = "%d / %d" % [int(health), int(max_health)]
 
-	# Change color based on health percentage
-	if health_percent > 0.6:
-		health_fill.color = Color(0.8, 0.2, 0.2, 1)  # Red
-	elif health_percent > 0.3:
-		health_fill.color = Color(0.9, 0.6, 0.2, 1)  # Orange
-	else:
-		health_fill.color = Color(0.9, 0.9, 0.2, 1)  # Yellow
+	# Use theme constants for dynamic color gradient (green -> yellow -> red)
+	var target_color := UITheme.get_health_color(health_percent)
+	var color_tween := create_tween()
+	color_tween.tween_property(health_fill, "color", target_color, 0.3)
+
+
+## Pulse health bar animation when taking damage
+func _pulse_health_bar() -> void:
+	if not health_fill:
+		return
+
+	# Quick scale pulse to draw attention
+	var pulse_tween := create_tween()
+	pulse_tween.tween_property(health_fill, "scale", Vector2(1.05, 1.05), 0.1)
+	pulse_tween.tween_property(health_fill, "scale", Vector2(1.0, 1.0), 0.15)
 
 
 ## Handle health change signal
@@ -662,7 +726,6 @@ func _toggle_pause_menu() -> void:
 ## Called from pause menu - toggle debug visuals
 func _on_toggle_debug_pressed() -> void:
 	GlobalGameState.debug_visuals = not GlobalGameState.debug_visuals
-	print("[FPSPlayer] Debug visuals: ", GlobalGameState.debug_visuals)
 
 
 ## Called from pause menu - quit game
@@ -739,13 +802,22 @@ func _on_node_added(node: Node) -> void:
 			node.died.connect(_on_zombie_died)
 
 
+func _on_danger_time_started() -> void:
+	"""Called when Danger Time event starts - trigger camera shake"""
+	shake_camera(2.0)  # Strong shake intensity for dramatic effect
+
+
 func _on_zombie_died(killer: Node) -> void:
 	"""Called when a zombie dies - track kill if this player was the killer"""
-	if killer == self and score_tracker:
-		# Check if it's danger time
-		var danger_time_manager = get_tree().get_first_node_in_group("danger_time_manager")
-		var was_danger_time := false
-		if danger_time_manager and danger_time_manager.has_method("is_danger_time"):
-			was_danger_time = danger_time_manager.is_danger_time()
+	if killer == self:
+		# Crosshair kill feedback (yellow flash, longer duration)
+		_flash_crosshair(UITheme.CROSSHAIR_KILL, 0.3)
 
-		score_tracker.on_kill(was_danger_time)
+		if score_tracker:
+			# Check if it's danger time
+			var danger_time_manager = get_tree().get_first_node_in_group("danger_time_manager")
+			var was_danger_time := false
+			if danger_time_manager and danger_time_manager.has_method("is_danger_time"):
+				was_danger_time = danger_time_manager.is_danger_time()
+
+			score_tracker.on_kill(was_danger_time)
