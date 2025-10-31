@@ -12,6 +12,13 @@ signal spectate_requested
 func _ready():
 	# Always process even if tree is paused by Sync node
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# Ensure this CanvasLayer renders on top of everything
+	layer = 1000
+
+	# Ensure all UI elements can receive input when paused
+	_set_all_children_process_mode(self, Node.PROCESS_MODE_ALWAYS)
+
 	hide()
 
 
@@ -110,3 +117,10 @@ func _format_number(value: float) -> String:
 		count += 1
 
 	return result
+
+
+func _set_all_children_process_mode(node: Node, mode: ProcessMode) -> void:
+	"""Recursively set process mode for all children to allow input when paused"""
+	for child in node.get_children():
+		child.process_mode = mode
+		_set_all_children_process_mode(child, mode)

@@ -1,8 +1,9 @@
-[gd_scene load_steps=30 format=3 uid="uid://bpx8r4j6nan2q"]
+[gd_scene load_steps=37 format=3 uid="uid://bpx8r4j6nan2q"]
 
 [ext_resource type="Script" uid="uid://cwfs03m3ccppb" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
 [ext_resource type="Script" uid="uid://bba3vcy5ew6k2" path="res://scripts/building/block_placer.gd" id="2_blockplacer"]
 [ext_resource type="Script" uid="uid://c0eritbt3mboy" path="res://scripts/ui/danger_time_hud.gd" id="3_danger_hud"]
+[ext_resource type="Script" path="res://scripts/ui/debug_mode_hud.gd" id="3_debug_hud"]
 [ext_resource type="Script" uid="uid://ddipckwkesshy" path="res://scripts/weapons/weapon_manager.gd" id="4_weapon_manager"]
 [ext_resource type="Script" uid="uid://bdocbekp4weab" path="res://scripts/weapons/rifle_weapon.gd" id="5_rifle_weapon"]
 [ext_resource type="Resource" path="res://resources/weapons/rifle.tres" id="6_rifle_resource"]
@@ -10,10 +11,13 @@
 [ext_resource type="Resource" path="res://resources/weapons/stick.tres" id="8_stick_resource"]
 [ext_resource type="Script" uid="uid://fn7ego1lc2ui" path="res://scripts/weapons/block_placer_weapon.gd" id="9_block_placer_weapon"]
 [ext_resource type="Resource" path="res://resources/weapons/block_placer.tres" id="10_block_placer_resource"]
-[ext_resource type="Script" path="res://scripts/inventory/player_inventory.gd" id="13_player_inventory"]
-[ext_resource type="Script" path="res://scripts/ui/block_counter_ui.gd" id="14_block_counter_ui"]
-[ext_resource type="Script" path="res://scripts/scoring/player_score_tracker.gd" id="15_score_tracker"]
-[ext_resource type="Script" path="res://scripts/ui/ammo_counter_ui.gd" id="16_ammo_counter_ui"]
+[ext_resource type="Script" uid="uid://c2v722f40cvm4" path="res://scripts/ui/damage_indicator.gd" id="12_v2mxh"]
+[ext_resource type="Script" uid="uid://o8xcgcrlbaf1" path="res://scripts/inventory/player_inventory.gd" id="13_player_inventory"]
+[ext_resource type="Script" uid="uid://bog0gi71f3rk0" path="res://scripts/ui/block_counter_ui.gd" id="14_block_counter_ui"]
+[ext_resource type="Script" uid="uid://chotbwm1u7262" path="res://scripts/scoring/player_score_tracker.gd" id="15_score_tracker"]
+[ext_resource type="Script" uid="uid://c1rqwc3dudhwa" path="res://scripts/ui/ammo_counter_ui.gd" id="16_ammo_counter_ui"]
+[ext_resource type="Script" uid="uid://c2rpgkkqa6syf" path="res://scripts/ui/kill_feed.gd" id="17_kill_feed"]
+[ext_resource type="Script" uid="uid://dmd5aqnl83rpc" path="res://scripts/ui/status_panel.gd" id="18_status_panel"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 height = 2.4
@@ -538,6 +542,12 @@ theme_override_font_sizes/font_size = 32
 text = "DANGER TIME!"
 horizontal_alignment = 1
 
+[node name="DebugModeHUD" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("3_debug_hud")
+
 [node name="PauseMenu" type="Control" parent="HUD"]
 visible = false
 layout_mode = 3
@@ -628,6 +638,55 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Press ESC to resume"
 horizontal_alignment = 1
+
+[node name="DamageIndicator" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("12_v2mxh")
+
+[node name="KillFeed" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("17_kill_feed")
+
+[node name="StatusPanel" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("18_status_panel")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HUD/StatusPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 5
+
+[node name="LivesLabel" type="Label" parent="HUD/StatusPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Lives: 0"
+
+[node name="ScoreLabel" type="Label" parent="HUD/StatusPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Score: 0"
+
+[node name="KillsLabel" type="Label" parent="HUD/StatusPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Kills: 0"
+
+[node name="DangerTimeLabel" type="Label" parent="HUD/StatusPanel/VBoxContainer"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "DANGER TIME: 00:00"
 
 [node name="BlockPlacer" type="Node" parent="."]
 script = ExtResource("2_blockplacer")

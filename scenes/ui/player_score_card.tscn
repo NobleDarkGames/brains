@@ -15,11 +15,15 @@ theme_override_constants/margin_top = 15
 theme_override_constants/margin_right = 15
 theme_override_constants/margin_bottom = 15
 
-[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer"]
+[node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderHBox" type="HBoxContainer" parent="MarginContainer/MainVBox"]
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="RankLabel" type="Label" parent="MarginContainer/HBoxContainer"]
+[node name="RankLabel" type="Label" parent="MarginContainer/MainVBox/HeaderHBox"]
 custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
@@ -27,23 +31,44 @@ text = "1."
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/HBoxContainer"]
+[node name="InfoVBox" type="VBoxContainer" parent="MarginContainer/MainVBox/HeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 5
 
-[node name="PlayerNameLabel" type="Label" parent="MarginContainer/HBoxContainer/VBoxContainer"]
+[node name="PlayerNameLabel" type="Label" parent="MarginContainer/MainVBox/HeaderHBox/InfoVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
 text = "Player Name"
 
-[node name="ScoreLabel" type="Label" parent="MarginContainer/HBoxContainer/VBoxContainer"]
+[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/HeaderHBox/InfoVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
 theme_override_font_sizes/font_size = 20
 text = "Score: 12,345 pts"
 
-[node name="StatsLabel" type="Label" parent="MarginContainer/HBoxContainer/VBoxContainer"]
+[node name="StatsLabel" type="Label" parent="MarginContainer/MainVBox/HeaderHBox/InfoVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "Kills: 25 | Distance: 543m | Time: 12:34"
+
+[node name="DetailsButton" type="Button" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "▶ View Details"
+
+[node name="DetailsPanel" type="PanelContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+
+[node name="BreakdownMargin" type="MarginContainer" parent="MarginContainer/MainVBox/DetailsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="BreakdownLabel" type="Label" parent="MarginContainer/MainVBox/DetailsPanel/BreakdownMargin"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Score breakdown will appear here..."
+autowrap_mode = 3

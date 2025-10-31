@@ -47,6 +47,10 @@ func add_blocks(amount: int) -> void:
 ## Try to spend blocks for placement
 ## Returns true if successful, false if not enough blocks
 func try_spend_blocks(amount: int = 1) -> bool:
+	# Infinite blocks in debug mode
+	if DebugModeManager.is_debug_mode_active():
+		return true
+
 	if block_count < amount:
 		return false
 
@@ -84,6 +88,10 @@ func add_ammo(amount: int) -> void:
 ## Try to spend ammo for shooting
 ## Returns true if successful, false if not enough ammo
 func try_spend_ammo(amount: int = 1) -> bool:
+	# Infinite ammo in debug mode
+	if DebugModeManager.is_debug_mode_active():
+		return true
+
 	if ammo_count < amount:
 		return false
 

@@ -13,6 +13,13 @@ const PlayerScoreCard = preload("res://scenes/ui/player_score_card.tscn")
 func _ready():
 	# CRITICAL: Always process even if tree is paused by Sync node
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# Ensure this CanvasLayer renders on top of everything
+	layer = 1000
+
+	# Ensure all UI elements can receive input when paused
+	_set_all_children_process_mode(self, Node.PROCESS_MODE_ALWAYS)
+
 	hide()
 
 
@@ -35,6 +42,11 @@ func show_end_screen(session_duration: float, max_duration: float, results: Arra
 	for i in range(results.size()):
 		var result: Dictionary = results[i]
 		var card := PlayerScoreCard.instantiate()
+
+		# CRITICAL: Set process mode for dynamically created card
+		card.process_mode = Node.PROCESS_MODE_ALWAYS
+		_set_all_children_process_mode(card, Node.PROCESS_MODE_ALWAYS)
+
 		cards_container.add_child(card)
 
 		# Set card data (rank is 1-indexed)
@@ -83,3 +95,10 @@ func _format_time(seconds: float) -> String:
 	var mins: int = int(seconds / 60.0)
 	var secs: int = int(seconds) % 60
 	return "%02d:%02d" % [mins, secs]
+
+
+func _set_all_children_process_mode(node: Node, mode: ProcessMode) -> void:
+	"""Recursively set process mode for all children to allow input when paused"""
+	for child in node.get_children():
+		child.process_mode = mode
+		_set_all_children_process_mode(child, mode)

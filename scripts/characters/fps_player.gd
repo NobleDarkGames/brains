@@ -70,6 +70,19 @@ var camera_base_rotation: Vector3 = Vector3.ZERO
 @onready var damage_indicator: Control = get_node_or_null("HUD/DamageIndicator")
 @onready var kill_feed: Control = get_node_or_null("HUD/KillFeed")
 
+# Audio players (3D spatial sound)
+var audio_footsteps: AudioStreamPlayer3D
+var audio_jump: AudioStreamPlayer3D
+var audio_land: AudioStreamPlayer3D
+var audio_damage: AudioStreamPlayer3D
+var audio_death: AudioStreamPlayer3D
+var audio_weapon_shot: AudioStreamPlayer3D
+
+# Footstep timing
+var footstep_timer: float = 0.0
+const FOOTSTEP_INTERVAL: float = 0.5  # Time between footsteps when walking
+var was_on_floor_last_frame: bool = false  # Track landing
+
 
 func _ready() -> void:
 	add_to_group("players")
@@ -131,6 +144,9 @@ func _ready() -> void:
 		if block_placer_tool.has_signal("block_destroyed"):
 			block_placer_tool.block_destroyed.connect(_on_block_destroyed)
 
+	# Setup audio players
+	_setup_audio_players()
+
 	# Capture mouse for FPS controls
 	if is_multiplayer_authority():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -166,12 +182,21 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("ui_cancel"):  # Escape key
 		_toggle_pause_menu()
 
+	# Handle tilde key for debug mode toggle
+	if Input.is_action_just_pressed("toggle_debug_mode"):
+		DebugModeManager.toggle_debug_mode()
+
 	# Block all gameplay input when pause menu is open
 	if pause_menu and pause_menu.visible:
 		return
 
 	if is_dead or not can_move:
 		return
+
+	# Detect landing (for landing sound)
+	var just_landed := is_on_floor() and not was_on_floor_last_frame and velocity.y <= 0
+	if just_landed and audio_land and audio_land.stream:
+		audio_land.play()
 
 	# Apply gravity
 	if not is_on_floor():
@@ -180,6 +205,12 @@ func _physics_process(delta: float) -> void:
 	# Handle jump
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = jump_velocity
+		# Play jump sound
+		if audio_jump and audio_jump.stream:
+			audio_jump.play()
+
+	# Update landing state tracker
+	was_on_floor_last_frame = is_on_floor()
 
 	# Handle movement
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -196,6 +227,14 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0, current_speed)
 
 	move_and_slide()
+
+	# Play footstep sounds while moving on ground
+	if is_on_floor() and direction:
+		footstep_timer -= delta
+		if footstep_timer <= 0:
+			footstep_timer = FOOTSTEP_INTERVAL
+			if audio_footsteps and audio_footsteps.stream:
+				audio_footsteps.play()
 
 	# Update score tracker with current position
 	if score_tracker:
@@ -365,6 +404,10 @@ func shoot() -> void:
 	# Trigger recoil animation
 	recoil_time = 0.1
 
+	# Play weapon shot sound
+	if audio_weapon_shot and audio_weapon_shot.stream:
+		audio_weapon_shot.play()
+
 	# Flash crosshair on shoot
 	_flash_crosshair()
 
@@ -413,9 +456,17 @@ func take_damage(amount: float, attacker_position: Vector3 = Vector3.ZERO) -> vo
 	if is_dead:
 		return
 
+	# Skip damage in debug mode
+	if DebugModeManager.is_debug_mode_active():
+		return
+
 	health -= amount
 	health = max(0, health)
 	health_changed.emit(health)
+
+	# Play damage sound
+	if audio_damage and audio_damage.stream:
+		audio_damage.play()
 
 	# Pulse health bar on damage
 	_pulse_health_bar()
@@ -449,6 +500,10 @@ func die() -> void:
 	can_move = false
 	died.emit()
 
+	# Play death sound
+	if audio_death and audio_death.stream:
+		audio_death.play()
+
 	# Track death for scoring
 	if score_tracker:
 		score_tracker.on_death()
@@ -466,9 +521,10 @@ func die() -> void:
 		if session_manager.player_lives.has(player_id):
 			lives_remaining = session_manager.player_lives[player_id]
 
-	# If out of lives, show death screen and enter spectate mode
+	# If out of lives, end the session (shows end game score screen)
 	if lives_remaining <= 0:
-		_show_death_screen()
+		if session_manager and session_manager.has_method("manual_end_session"):
+			session_manager.manual_end_session()
 	else:
 		# Still have lives, respawn after delay
 		await get_tree().create_timer(respawn_delay).timeout
@@ -635,10 +691,10 @@ func _update_health_bar() -> void:
 
 	# Update fill bar width with smooth animation
 	var bar_width := 244.0  # 250 - 6 (3px margin on each side)
-	var target_offset := -3.0 + (bar_width * (1.0 - health_percent))
+	var target_width := bar_width * health_percent
 
 	var tween := create_tween()
-	tween.tween_property(health_fill, "offset_right", target_offset, 0.2)
+	tween.tween_property(health_fill, "size:x", target_width, 0.2)
 
 	# Update text
 	health_text.text = "%d / %d" % [int(health), int(max_health)]
@@ -744,49 +800,6 @@ func _on_quit_pressed() -> void:
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
-func _show_death_screen() -> void:
-	"""Show the death score screen and prepare for spectate mode"""
-	# Load and instantiate death screen
-	var death_screen_scene = preload("res://scenes/ui/player_death_score_screen.tscn")
-	var death_screen = death_screen_scene.instantiate()
-
-	# Add to scene
-	add_child(death_screen)
-
-	# Get score data
-	var score_data: Dictionary = {}
-	if score_tracker:
-		score_data = score_tracker.calculate_score()
-
-	# Show the screen
-	death_screen.show_death_screen(score_data)
-
-	# Connect spectate signal
-	death_screen.spectate_requested.connect(_start_spectating)
-
-
-func _start_spectating() -> void:
-	"""Enter spectate mode after death screen"""
-	# Hide player mesh
-	var mesh = get_node_or_null("MeshInstance3D")
-	if mesh:
-		mesh.visible = false
-
-	# Disable player camera
-	if camera:
-		camera.current = false
-
-	# Create and setup spectate camera
-	var SpectateCamera = preload("res://scripts/camera/spectate_camera.gd")
-	var spectate_cam = Camera3D.new()
-	spectate_cam.set_script(SpectateCamera)
-	spectate_cam.global_position = global_position + Vector3(0, 2, 0)
-
-	# Add to scene root so it persists
-	get_tree().root.add_child(spectate_cam)
-	spectate_cam.activate()
-
-
 func _connect_to_zombies() -> void:
 	"""Connect to all existing zombies' died signals"""
 	var zombies = get_tree().get_nodes_in_group("zombies")
@@ -821,3 +834,79 @@ func _on_zombie_died(killer: Node) -> void:
 				was_danger_time = danger_time_manager.is_danger_time()
 
 			score_tracker.on_kill(was_danger_time)
+
+
+## Setup audio players for player sounds
+func _setup_audio_players() -> void:
+	"""Create and configure AudioStreamPlayer3D nodes for player sounds"""
+	# Audio file paths
+	const AUDIO_PATHS := {
+		"footstep": "res://audio/sfx/player/footstep_01.ogg",
+		"jump": "res://audio/sfx/player/jump.ogg",
+		"land": "res://audio/sfx/player/land.ogg",
+		"damage": "res://audio/sfx/player/damage_grunt_01.ogg",
+		"death": "res://audio/sfx/player/death.ogg",
+		"weapon_shot": "res://audio/sfx/weapons/rifle_shot.ogg",
+	}
+
+	# Create footsteps player
+	audio_footsteps = AudioStreamPlayer3D.new()
+	audio_footsteps.name = "AudioFootsteps"
+	audio_footsteps.bus = "SFX"
+	audio_footsteps.max_distance = 20.0  # Audible within 20 meters
+	audio_footsteps.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_footsteps)
+	_load_audio_stream(audio_footsteps, AUDIO_PATHS["footstep"])
+
+	# Create jump player
+	audio_jump = AudioStreamPlayer3D.new()
+	audio_jump.name = "AudioJump"
+	audio_jump.bus = "SFX"
+	audio_jump.max_distance = 15.0
+	audio_jump.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_jump)
+	_load_audio_stream(audio_jump, AUDIO_PATHS["jump"])
+
+	# Create land player
+	audio_land = AudioStreamPlayer3D.new()
+	audio_land.name = "AudioLand"
+	audio_land.bus = "SFX"
+	audio_land.max_distance = 15.0
+	audio_land.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_land)
+	_load_audio_stream(audio_land, AUDIO_PATHS["land"])
+
+	# Create damage player
+	audio_damage = AudioStreamPlayer3D.new()
+	audio_damage.name = "AudioDamage"
+	audio_damage.bus = "SFX"
+	audio_damage.max_distance = 25.0
+	audio_damage.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_damage)
+	_load_audio_stream(audio_damage, AUDIO_PATHS["damage"])
+
+	# Create death player
+	audio_death = AudioStreamPlayer3D.new()
+	audio_death.name = "AudioDeath"
+	audio_death.bus = "SFX"
+	audio_death.max_distance = 30.0
+	audio_death.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_death)
+	_load_audio_stream(audio_death, AUDIO_PATHS["death"])
+
+	# Create weapon shot player
+	audio_weapon_shot = AudioStreamPlayer3D.new()
+	audio_weapon_shot.name = "AudioWeaponShot"
+	audio_weapon_shot.bus = "SFX"
+	audio_weapon_shot.max_distance = 100.0  # Gunshots travel far
+	audio_weapon_shot.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_weapon_shot)
+	_load_audio_stream(audio_weapon_shot, AUDIO_PATHS["weapon_shot"])
+
+
+## Load audio stream into player (with graceful failure)
+func _load_audio_stream(player: AudioStreamPlayer3D, path: String) -> void:
+	if ResourceLoader.exists(path):
+		player.stream = load(path)
+	else:
+		push_warning("[FPSPlayer] Audio file not found: %s" % path)
