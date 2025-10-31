@@ -1,0 +1,17 @@
+# Brains - Python Dependencies
+# Reinforcement Learning FPS Game with Godot RL Agents
+
+# Core RL Framework
+godot-rl-agents>=0.6.0
+
+# Machine Learning Libraries
+stable-baselines3>=2.0.0
+torch>=2.0.0
+
+# Additional dependencies (automatically installed with above)
+# - numpy
+# - gym/gymnasium
+# - tensorboard (for training visualization)
+
+# Note: GPU-accelerated PyTorch recommended for faster training
+# For CUDA support, install PyTorch from: https://pytorch.org/get-started/locally/

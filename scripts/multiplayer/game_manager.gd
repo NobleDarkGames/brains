@@ -40,6 +40,9 @@ func _ready():
 	print("=== is_host: ", GlobalGameState.is_host)
 	print("======================================")
 
+	# Stop menu music when entering game
+	AudioManager.stop_music()
+
 	# Add to group for easy detection
 	add_to_group("game_manager")
 

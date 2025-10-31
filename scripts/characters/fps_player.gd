@@ -67,8 +67,7 @@ var audio_death: AudioStreamPlayer3D
 var audio_weapon_shot: AudioStreamPlayer3D
 
 # Footstep timing
-var footstep_timer: float = 0.0
-const FOOTSTEP_INTERVAL: float = 0.5  # Time between footsteps when walking
+# Footsteps now use a looping audio track instead of timer-based single steps
 var was_on_floor_last_frame: bool = false  # Track landing
 
 
@@ -227,13 +226,14 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Play footstep sounds while moving on ground
+	# Play footstep loop while moving on ground, stop when stationary
 	if is_on_floor() and direction:
-		footstep_timer -= delta
-		if footstep_timer <= 0:
-			footstep_timer = FOOTSTEP_INTERVAL
-			if audio_footsteps and audio_footsteps.stream:
-				audio_footsteps.play()
+		if audio_footsteps and audio_footsteps.stream and not audio_footsteps.playing:
+			audio_footsteps.play()
+	else:
+		# Stop footsteps when not moving or in air
+		if audio_footsteps and audio_footsteps.playing:
+			audio_footsteps.stop()
 
 	# Update score tracker with current position
 	if score_tracker:

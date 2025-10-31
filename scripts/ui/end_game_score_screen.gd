@@ -71,6 +71,9 @@ func _on_return_to_menu_pressed() -> void:
 	# Ensure tree is unpaused before scene change
 	get_tree().paused = false
 
+	# Disable debug mode when returning to menu
+	DebugModeManager.disable_debug_mode()
+
 	# Scene change will handle cleanup, but queue_free to be explicit
 	queue_free()
 
@@ -82,6 +85,9 @@ func _on_play_again_pressed() -> void:
 	"""Reload the current game scene to play again"""
 	# Ensure tree is unpaused before scene reload
 	get_tree().paused = false
+
+	# Disable debug mode when restarting
+	DebugModeManager.disable_debug_mode()
 
 	# Remove this UI before reload to ensure clean state
 	queue_free()

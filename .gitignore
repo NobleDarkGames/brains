@@ -37,6 +37,9 @@ trained_models/
 *.sublime-project
 *.sublime-workspace
 
+# Claude Code settings
+.claude/settings.local.json
+
 # OS specific
 .DS_Store
 Thumbs.db

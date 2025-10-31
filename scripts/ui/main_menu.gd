@@ -33,10 +33,33 @@ func _on_host_game_button_pressed():
 
 func _on_join_game_button_pressed():
 	AudioManager.play_button_click()
-	# Join as client (for now, just localhost - could add UI for server address later)
+	# Show IP entry dialog
+	var dialog_scene: PackedScene = load("res://scenes/ui/join_game_dialog.tscn")
+	if dialog_scene:
+		var dialog: Control = dialog_scene.instantiate()
+		add_child(dialog)
+		dialog.join_requested.connect(_on_join_dialog_confirmed)
+		dialog.cancelled.connect(_on_join_dialog_cancelled)
+	else:
+		# Fallback to localhost if scene doesn't exist yet
+		_join_server("127.0.0.1", GlobalGameState.server_port)
+
+
+func _on_join_dialog_confirmed(ip_address: String, port: int) -> void:
+	_join_server(ip_address, port)
+
+
+func _on_join_dialog_cancelled() -> void:
+	# Just close the dialog (it will remove itself)
+	pass
+
+
+func _join_server(ip_address: String, port: int) -> void:
+	# Join as client with specified address and port
 	GlobalGameState.is_solo_mode = false
 	GlobalGameState.is_host = false
-	GlobalGameState.server_address = "127.0.0.1"
+	GlobalGameState.server_address = ip_address
+	GlobalGameState.server_port = port
 	GlobalGameState.loading_target_scene = "res://scenes/game/multiplayer_fps_game.tscn"
 	get_tree().change_scene_to_file("res://scenes/ui/loading_screen.tscn")
 

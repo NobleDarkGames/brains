@@ -7,7 +7,7 @@ const SOUND_PATHS := {
 	"ui_click": "res://audio/sfx/ui/button_click.ogg",
 	"ui_hover": "res://audio/sfx/ui/button_hover.ogg",
 	"ui_notification": "res://audio/sfx/ui/notification.ogg",
-	"music_menu": "res://audio/music/menu_theme.ogg",
+	"music_menu": "res://audio/music/Denys Kyshchuk-Halloween-FreeMusicArchive.ogg",
 	"music_ambient": "res://audio/music/gameplay_ambient.ogg",
 	"music_danger": "res://audio/music/danger_time_intense.ogg",
 }
@@ -54,6 +54,9 @@ func _ready() -> void:
 
 	# Preload audio files (fail gracefully)
 	_preload_audio_files()
+
+	# Set default music volume to 80%
+	set_bus_volume(BUS_MUSIC, 0.8)
 
 
 func _setup_audio_buses() -> void:
