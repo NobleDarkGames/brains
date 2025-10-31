@@ -16,11 +16,17 @@ run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.5", "Forward Plus")
 config/icon="res://icon.svg"
 
+[audio]
+
+driver/output_latency=30
+
 [autoload]
 
 GlobalGameState="*res://scripts/global_game_state.gd"
+AudioManager="*res://scripts/managers/audio_manager.gd"
 DangerTimeManager="*res://scripts/managers/danger_time_manager.gd"
 TrainingSessionHandler="*res://scripts/environment/training_session_handler.gd"
+LoadingTips="*res://scripts/ui/loading_tips.gd"
 
 [display]
 

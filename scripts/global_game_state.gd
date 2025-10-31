@@ -2,6 +2,9 @@ extends Node
 ## Global game state singleton
 ## Stores settings that persist between scene changes
 
+# Signals
+signal game_fully_initialized  # Emitted when game scene is fully loaded and ready
+
 # Event naming (easy to change)
 const EVENT_NAME := "Danger Time"  # TODO: Replace with final name
 

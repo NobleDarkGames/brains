@@ -352,6 +352,10 @@ func _start_session() -> void:
 		if player.has_signal("respawned"):
 			player.respawned.connect(func(): session_manager.on_player_respawn(peer_id))
 
+	# Signal that game is fully initialized and ready to play
+	print("[GameManager] Game fully initialized, emitting signal")
+	GlobalGameState.game_fully_initialized.emit()
+
 
 ## Called when session ends (timer expires, all players dead, or manual quit)
 func _on_session_ended(results: Array) -> void:
