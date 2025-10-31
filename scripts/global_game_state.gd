@@ -19,6 +19,7 @@ var loading_target_scene := ""
 
 # Game settings (configurable by player)
 var num_zombies := 20
+var num_training_dummies := 4  # Stationary wounded targets that teach zombies to attack
 var player_health := 100.0
 var weapon_damage := 25.0
 var fire_rate := 0.15

@@ -38,7 +38,7 @@ signal episode_ended(episode_reward: float, episode_number: int)
 
 # Difficulty scaling (zombies get faster the longer they survive)
 @export var enable_difficulty_scaling := true  # Enable speed scaling over time
-@export var max_speed_multiplier := 5.0        # Maximum speed multiplier after full survival time
+@export var max_speed_multiplier := 3.0        # Maximum speed multiplier after full survival time
 @export var time_to_max_speed := 600.0         # Time in seconds to reach max speed (10 minutes)
 
 # Reward tuning
@@ -135,7 +135,6 @@ func _ready():
 func _physics_process(delta):
 	# Check if zombie fell off map BEFORE calling super (which checks _check_if_done)
 	if zombie_body.global_position.y < -10.0:
-		print("[AI Controller] ", zombie_body.name, " fell off map! Respawning...")
 		_handle_death_and_respawn()
 		return  # Skip rest of processing this frame
 
@@ -197,7 +196,7 @@ func get_obs() -> Dictionary:
 	var obs := []
 
 	# === SELF STATE (14 values) ===
-	var pos = zombie_body.global_position
+	var pos = zombie_body.global_position  # Body position for map awareness
 	var vel = zombie_body.velocity
 	var rot = zombie_body.quaternion
 
@@ -223,10 +222,13 @@ func get_obs() -> Dictionary:
 	])
 
 	# === PLAYER OBSERVATIONS (12 values per player) ===
+	# Use face position for player-relative observations (matches reward function)
+	var face_pos = _get_face_global_position()
+
 	for i in range(max_players_observed):
 		if i < players.size():
 			var player = players[i]
-			var rel_pos = player.global_position - pos
+			var rel_pos = player.global_position - face_pos  # Measure from face, not body center
 			var distance = rel_pos.length()
 			var direction = rel_pos.normalized()
 
@@ -633,11 +635,17 @@ func _get_nearest_zombie_obs() -> Array:
 ## Updates cached player references
 func _update_player_references():
 	players.clear()
-	var all_players = get_tree().get_nodes_in_group("players")
 
-	# Clean up aggro list (remove dead/invalid players)
+	# Get both real players and training dummies (zombies see them identically)
+	var all_players: Array = []
+	all_players.append_array(get_tree().get_nodes_in_group("players"))
+	all_players.append_array(get_tree().get_nodes_in_group("training_targets"))
+
+	# Clean up aggro list (remove dead/invalid players and targets)
 	aggroed_players = aggroed_players.filter(func(p):
-		return is_instance_valid(p) and p.is_in_group("players") and (not p.has_method("is_dead") or not p.is_dead())
+		var in_valid_group: bool = p.is_in_group("players") or p.is_in_group("training_targets")
+		var still_alive: bool = not p.has_method("is_dead") or not p.is_dead()
+		return is_instance_valid(p) and in_valid_group and still_alive
 	)
 
 	# DANGER TIME: During danger time, zombies are aware of ALL players regardless of distance
@@ -780,11 +788,10 @@ func _on_damage_taken(amount: float, attacker: Node):
 		else:
 			ranged_damage_this_step += amount
 
-		# Add attacker to aggro list if not already present
-		if attacker.is_in_group("players"):
+		# Add attacker to aggro list if not already present (players or training targets)
+		if attacker.is_in_group("players") or attacker.is_in_group("training_targets"):
 			if not aggroed_players.has(attacker):
 				aggroed_players.append(attacker)
-				print("[ZombieAI] ", zombie_body.name, " aggroed on ", attacker.name)
 	else:
 		# Unknown damage source (falling, environmental, etc.) - treat as general damage
 		ranged_damage_this_step += amount
@@ -804,8 +811,6 @@ func _handle_death_and_respawn() -> void:
 	# Calculate survival time
 	var current_time = Time.get_ticks_msec() / 1000.0
 	last_survival_time = current_time - spawn_time
-
-	print("[AI Controller] ", zombie_name, " died! Survived %.1fs, reward: %.2f" % [last_survival_time, episode_reward])
 
 	# Reset internal AI state (but don't call super.reset() - no GDRL involvement)
 	episode_number += 1
@@ -827,7 +832,6 @@ func _handle_death_and_respawn() -> void:
 		var new_spawn_pos = spawner.get_random_spawn_position()
 		if zombie_body.has_method("set_spawn_position"):
 			zombie_body.set_spawn_position(new_spawn_pos)
-			print("[AI Controller] ", zombie_name, " assigned new spawn position: ", new_spawn_pos)
 
 	# Respawn zombie body
 	if zombie_body.has_method("reset"):
@@ -838,8 +842,6 @@ func _handle_death_and_respawn() -> void:
 
 	# Record new spawn time
 	spawn_time = Time.get_ticks_msec() / 1000.0
-
-	print("[AI Controller] ", zombie_name, " respawned successfully")
 
 
 ## Check if episode should end (only for GDRL-triggered resets)
@@ -854,14 +856,12 @@ func _check_if_done() -> bool:
 ## Reset episode (overrides AIController3D.reset())
 func reset():
 	var zombie_name = zombie_body.name if zombie_body else "Unknown"
-	print("[AI Controller] ", zombie_name, " reset() called!")
 
 	# Calculate survival time before reset (skip episode 0 - it's just GDRL handshake)
 	if episode_number > 0:
 		var current_time = Time.get_ticks_msec() / 1000.0
 		last_survival_time = current_time - spawn_time
 
-		print("[AI Controller] ", zombie_name, " survived %.1fs, reward: %.2f" % [last_survival_time, episode_reward])
 		episode_ended.emit(episode_reward, episode_number)
 
 	episode_number += 1
@@ -888,7 +888,6 @@ func reset():
 		var new_spawn_pos = spawner.get_random_spawn_position()
 		if zombie_body.has_method("set_spawn_position"):
 			zombie_body.set_spawn_position(new_spawn_pos)
-			print("[AI Controller] ", zombie_name, " assigned new spawn position: ", new_spawn_pos)
 
 	# Reset zombie position and state (respawn)
 	if zombie_body and zombie_body.has_method("reset"):
@@ -921,5 +920,3 @@ func _load_rewards_from_global_state():
 		penalty_melee_damage = GlobalGameState.penalty_melee_damage
 		penalty_ranged_damage = GlobalGameState.penalty_ranged_damage
 		melee_range_threshold = GlobalGameState.melee_range_threshold
-
-		print("[ZombieAI] ", zombie_body.name if zombie_body else "Unknown", " loaded reward template: ", GlobalGameState.agent_reward_template)

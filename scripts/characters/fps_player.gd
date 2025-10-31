@@ -204,7 +204,11 @@ func _physics_process(delta: float) -> void:
 
 	# Handle jump
 	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = jump_velocity
+		var effective_jump_velocity: float = jump_velocity
+		# Debug mode: double jump force
+		if DebugModeManager.debug_mode_active:
+			effective_jump_velocity *= 2.0
+		velocity.y = effective_jump_velocity
 		# Play jump sound
 		if audio_jump and audio_jump.stream:
 			audio_jump.play()
@@ -218,6 +222,9 @@ func _physics_process(delta: float) -> void:
 
 	# Sprint
 	var current_speed := sprint_speed if Input.is_action_pressed("sprint") else move_speed
+	# Debug mode: double sprint speed
+	if DebugModeManager.debug_mode_active and Input.is_action_pressed("sprint"):
+		current_speed *= 2.0
 
 	if direction:
 		velocity.x = direction.x * current_speed

@@ -1,0 +1,59 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" uid="uid://b8h3m5n2qaq1r" path="res://scenes/characters/zombie.tscn" id="1_zombie"]
+[ext_resource type="Script" path="res://scripts/environment/zombie_spawner.gd" id="2_zombie_spawner"]
+[ext_resource type="Script" path="res://scripts/environment/training_dummy_spawner.gd" id="3_dummy_spawner"]
+[ext_resource type="PackedScene" path="res://scenes/characters/training_dummy.tscn" id="4_training_dummy"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+
+[node name="TestTrainingDummies" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 0, 10, 0)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(100, 1, 100)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(100, 1, 100)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_ground")
+
+[node name="ZombieSpawner" type="Node3D" parent="."]
+script = ExtResource("2_zombie_spawner")
+zombie_scene = ExtResource("1_zombie")
+num_zombies = 3
+spawn_on_ready = true
+level_min = Vector3(-50, 0, -50)
+level_max = Vector3(50, 0, 50)
+min_distance_from_player_spawn = 5.0
+validate_spawn_positions = false
+
+[node name="TrainingDummySpawner" type="Node3D" parent="."]
+script = ExtResource("3_dummy_spawner")
+training_dummy_scene = ExtResource("4_training_dummy")
+num_dummies = 8
+spawn_radius_min = 5.0
+spawn_radius_max = 15.0
+zombie_spawner = NodePath("../ZombieSpawner")
+spawn_on_ready = true

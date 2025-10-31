@@ -42,6 +42,15 @@ var spawn_rotation := Vector3.ZERO
 # Debug visuals
 var debug_attack_mesh: MeshInstance3D = null
 
+# Audio players (3D spatial sound)
+var audio_attack: AudioStreamPlayer3D
+var audio_damage: AudioStreamPlayer3D
+var audio_death: AudioStreamPlayer3D
+var audio_idle_groan: AudioStreamPlayer3D
+
+# Idle groan timing
+var groan_timer: float = 0.0
+
 
 func _ready():
 	add_to_group("zombies")
@@ -51,6 +60,9 @@ func _ready():
 	# Setup attack area
 	if attack_area:
 		attack_area.body_entered.connect(_on_attack_area_body_entered)
+
+	# Setup audio players
+	_setup_audio_players()
 
 	# Connect health signal and initialize health bar
 	health_changed.connect(_on_health_changed)
@@ -83,24 +95,36 @@ func _physics_process(delta):
 	# Update debug visuals
 	_update_debug_visuals()
 
+	# Idle groan sounds
+	if not is_dead():
+		groan_timer -= delta
+		if groan_timer <= 0:
+			groan_timer = randf_range(5.0, 15.0)  # Random interval between groans
+			if audio_idle_groan and audio_idle_groan.stream:
+				audio_idle_groan.play()
+
 
 ## Perform attack
 func attack():
 	is_attacking_flag = true
 
+	# Play attack sound
+	if audio_attack and audio_attack.stream:
+		audio_attack.play()
+
 	var hit_something = false
 
-	# Check for players in attack range
+	# Check for players and training targets in attack range
 	if attack_area:
 		var bodies = attack_area.get_overlapping_bodies()
 		for body in bodies:
-			if body.is_in_group("players"):
+			if body.is_in_group("players") or body.is_in_group("training_targets"):
 				_hit_player(body)
 				attack_hit.emit()
 				hit_something = true
 				break
 
-	# Check for blocks in attack range (if no player hit)
+	# Check for blocks in attack range (if no player/target hit)
 	if not hit_something:
 		_try_hit_blocks()
 
@@ -124,10 +148,16 @@ func _check_fallen():
 func _hit_player(player):
 	if player.has_method("take_damage_rpc"):
 		var my_id = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-		player.rpc("take_damage_rpc", damage, my_id)
+		# Pass zombie position for damage indicator
+		player.rpc("take_damage_rpc", damage, my_id, global_position)
 	elif player.has_method("take_damage"):
 		# Fallback for single-player
-		player.take_damage(damage)
+		player.take_damage(damage, global_position)
+
+	# Trigger "Taste for Brains" warning on first successful hit
+	var session_manager := get_tree().get_first_node_in_group("session_manager")
+	if session_manager and session_manager.has_method("on_first_zombie_hit"):
+		session_manager.on_first_zombie_hit()
 
 
 ## Try to hit blocks in attack range
@@ -201,6 +231,10 @@ func take_damage(amount: float, attacker: Node = null):
 	if attacker:
 		last_attacker = attacker
 
+	# Play damage sound
+	if audio_damage and audio_damage.stream:
+		audio_damage.play()
+
 	# Emit signals for AI controller and health bar
 	damage_taken.emit(amount, attacker)
 	health_changed.emit(health)
@@ -232,6 +266,10 @@ func take_damage_rpc(amount: float, from_peer: int):
 
 ## Die
 func die():
+	# Play death sound
+	if audio_death and audio_death.stream:
+		audio_death.play()
+
 	# Spawn block drops
 	spawn_block_drops()
 
@@ -532,3 +570,62 @@ func _on_health_changed(new_health: float) -> void:
 func _on_attack_area_body_entered(body):
 	# This is for collision detection, actual attack logic in attack()
 	pass
+
+
+## Setup audio players for zombie sounds
+func _setup_audio_players() -> void:
+	"""Create and configure AudioStreamPlayer3D nodes for zombie sounds"""
+	# Audio file paths
+	const AUDIO_PATHS := {
+		"attack": "res://audio/sfx/zombie/attack_bite.ogg",
+		"damage": "res://audio/sfx/zombie/hit_flesh.ogg",
+		"death": "res://audio/sfx/zombie/death_01.ogg",
+		"idle_groan": "res://audio/sfx/zombie/idle_groan_01.ogg",
+	}
+
+	# Create attack player
+	audio_attack = AudioStreamPlayer3D.new()
+	audio_attack.name = "AudioAttack"
+	audio_attack.bus = "SFX"
+	audio_attack.max_distance = 25.0
+	audio_attack.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_attack)
+	_load_audio_stream(audio_attack, AUDIO_PATHS["attack"])
+
+	# Create damage player
+	audio_damage = AudioStreamPlayer3D.new()
+	audio_damage.name = "AudioDamage"
+	audio_damage.bus = "SFX"
+	audio_damage.max_distance = 20.0
+	audio_damage.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_damage)
+	_load_audio_stream(audio_damage, AUDIO_PATHS["damage"])
+
+	# Create death player
+	audio_death = AudioStreamPlayer3D.new()
+	audio_death.name = "AudioDeath"
+	audio_death.bus = "SFX"
+	audio_death.max_distance = 30.0
+	audio_death.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_death)
+	_load_audio_stream(audio_death, AUDIO_PATHS["death"])
+
+	# Create idle groan player
+	audio_idle_groan = AudioStreamPlayer3D.new()
+	audio_idle_groan.name = "AudioIdleGroan"
+	audio_idle_groan.bus = "SFX"
+	audio_idle_groan.max_distance = 40.0  # Groans travel far for atmosphere
+	audio_idle_groan.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(audio_idle_groan)
+	_load_audio_stream(audio_idle_groan, AUDIO_PATHS["idle_groan"])
+
+	# Initialize groan timer
+	groan_timer = randf_range(5.0, 15.0)
+
+
+## Load audio stream into player (with graceful failure)
+func _load_audio_stream(player: AudioStreamPlayer3D, path: String) -> void:
+	if ResourceLoader.exists(path):
+		player.stream = load(path)
+	else:
+		push_warning("[Zombie] Audio file not found: %s" % path)

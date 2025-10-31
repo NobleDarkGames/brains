@@ -1,0 +1,31 @@
+[gd_scene load_steps=4 format=3 uid="uid://xllprhr6l8q1"]
+
+[ext_resource type="Script" path="res://scripts/characters/player_dummy.gd" id="1_training_dummy_script"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_training"]
+radius = 0.5
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_training"]
+albedo_color = Color(0.3, 0.5, 1.0, 1)
+emission_enabled = true
+emission = Color(0.2, 0.4, 0.8, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_training"]
+material = SubResource("StandardMaterial3D_training")
+radius = 0.5
+height = 2.0
+
+[node name="TrainingDummy" type="CharacterBody3D" groups=["training_targets"]]
+script = ExtResource("1_training_dummy_script")
+movement_pattern = "stationary"
+is_training_dummy = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CapsuleShape3D_training")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("CapsuleMesh_training")
