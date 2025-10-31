@@ -9,6 +9,7 @@ import socket
 import time
 import signal
 import sys
+import os
 import json
 import argparse
 from pathlib import Path
@@ -33,8 +34,12 @@ class GDRLManager:
         self.gdrl_process: Optional[subprocess.Popen] = None
         self.running = True
         self.last_marker_check = 0
-        self.last_session_event = None
+        self.last_processed_timestamp: float = 0.0
         self.game_session_active = False
+
+        # Session tracking for sync with Godot
+        self.current_session_id: Optional[str] = None
+        self.godot_pid: Optional[int] = None
 
         # Session handling config
         self.restart_on_session_end = config.get('session', {}).get('restart_gdrl_on_end', True)
@@ -104,23 +109,32 @@ class GDRLManager:
         """Start GDRL server"""
         self._print_header("Starting GDRL Server")
 
+        # Clear marker file to prevent reading stale events
+        self._initialize_marker_file()
+
         training = self.config.get('training', {})
         port = training.get('port', 11008)
         speedup = training.get('speedup', 1)
         max_steps = training.get('max_episode_steps', 100000)
         viz = training.get('visualization', False)
 
-        # Find gdrl executable (check venv first)
-        gdrl_cmd = 'gdrl'
-        venv_gdrl = Path('.venv/bin/gdrl')
-        if venv_gdrl.exists():
-            gdrl_cmd = str(venv_gdrl.absolute())
-            self._print_status(f"Using venv gdrl: {gdrl_cmd}", "info")
-        else:
-            self._print_status("Using system gdrl (or expecting it in PATH)", "info")
+        # Use custom SB3 training script instead of deprecated gdrl command
+        venv_python = Path('.venv/bin/python')
+        sb3_script = Path('sb3_train.py')
 
-        # Build GDRL command
-        cmd = [gdrl_cmd, '--env=gdrl', f'--speedup={speedup}', f'--max_episode_steps={max_steps}']
+        if venv_python.exists():
+            python_cmd = str(venv_python.absolute())
+            self._print_status(f"Using venv python: {python_cmd}", "info")
+        else:
+            python_cmd = 'python3'
+            self._print_status("Using system python3", "info")
+
+        if not sb3_script.exists():
+            self._print_status("sb3_train.py not found in project directory", "error")
+            return False
+
+        # Build SB3 training command with --timesteps parameter
+        cmd = [python_cmd, str(sb3_script.absolute()), f'--speedup={speedup}', f'--timesteps={max_steps}']
 
         if viz:
             cmd.append('--viz')
@@ -135,9 +149,10 @@ class GDRLManager:
             self._print_status("Starting GDRL process...", "info")
             self.gdrl_process = subprocess.Popen(
                 cmd,
-                # Let GDRL output show in terminal
+                # Let stdout show in terminal, capture stderr to check for TimeoutErrors
                 stdout=None,
-                stderr=None
+                stderr=subprocess.PIPE,
+                text=True
             )
 
             self._print_status("GDRL process started (PID: {})".format(self.gdrl_process.pid), "success")
@@ -218,15 +233,23 @@ class GDRLManager:
             with open(marker_file, 'r') as f:
                 marker_data = json.load(f)
 
-            event = marker_data.get('event')
-
-            # Avoid processing the same event twice
-            if event == self.last_session_event:
+            # Validate event before processing
+            if not self._validate_event(marker_data):
                 return
 
-            self.last_session_event = event
+            event = marker_data.get('event')
+            event_timestamp = marker_data.get('timestamp', 0)
 
-            if event == 'session_start':
+            # Avoid processing the same event twice by comparing timestamps
+            # This allows multiple game sessions (session_start/end) within same Godot instance
+            if event_timestamp <= self.last_processed_timestamp:
+                return
+
+            self.last_processed_timestamp = event_timestamp
+
+            if event == 'godot_ready':
+                self._handle_godot_ready(marker_data)
+            elif event == 'session_start':
                 self._handle_session_start(marker_data)
             elif event == 'session_end':
                 self._handle_session_end(marker_data)
@@ -235,6 +258,145 @@ class GDRLManager:
 
         except (json.JSONDecodeError, IOError):
             pass
+
+    def _initialize_marker_file(self):
+        """Initialize marker file on GDRL startup to clear stale events"""
+        marker_paths = [
+            Path.home() / ".local/share/godot/app_userdata/brains/training_marker.json",
+            Path("training_marker.json"),
+        ]
+
+        # Find marker file location
+        for path in marker_paths:
+            if path.parent.exists():
+                marker_path = path
+                break
+        else:
+            # Default to local directory
+            marker_path = Path("training_marker.json")
+
+        try:
+            # Write initial state
+            init_data = {
+                "event": "gdrl_starting",
+                "timestamp": time.time(),
+                "time_readable": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "message": "GDRL server starting, waiting for Godot..."
+            }
+
+            with open(marker_path, 'w') as f:
+                json.dump(init_data, f, indent=2)
+
+            self._print_status(f"Marker file initialized: {marker_path}", "info")
+        except IOError as e:
+            self._print_status(f"Warning: Could not initialize marker file: {e}", "warning")
+
+    def _validate_event(self, marker_data: Dict) -> bool:
+        """
+        Validate event before processing.
+        Returns True if event is valid, False if it should be ignored.
+        """
+        # Check for required fields
+        if 'event' not in marker_data or 'timestamp' not in marker_data:
+            return False
+
+        # Check event age (reject events older than 30 seconds)
+        event_timestamp = marker_data.get('timestamp', 0)
+        age = time.time() - event_timestamp
+        if age > 30:
+            return False
+
+        # For events with session_id, validate it matches current session
+        # (except for godot_ready which establishes the session)
+        event_session_id = marker_data.get('session_id')
+        if event_session_id and marker_data.get('event') != 'godot_ready':
+            if self.current_session_id and event_session_id != self.current_session_id:
+                # Event from old session, ignore it
+                return False
+
+        return True
+
+    def _handle_godot_ready(self, marker_data: Dict):
+        """Handle Godot ready event - establishes new session"""
+        new_session_id = marker_data.get('session_id')
+        new_godot_pid = marker_data.get('godot_pid')
+
+        if not new_session_id:
+            self._print_status("Received godot_ready without session_id", "warning")
+            return
+
+        # Check if this is a new Godot instance
+        if self.current_session_id and new_session_id != self.current_session_id:
+            self._print_status(
+                f"New Godot instance detected (session {new_session_id[:8]}...)",
+                "warning"
+            )
+            self._print_status("Old session: " + (self.current_session_id[:8] if self.current_session_id else "none"), "info")
+
+            # Restart GDRL for new Godot instance
+            if self.restart_on_session_end:
+                self._print_status("Restarting GDRL for new Godot instance...", "warning")
+                self._restart_gdrl()
+                # After restart, update session tracking
+                self.current_session_id = new_session_id
+                self.godot_pid = new_godot_pid
+                self._write_gdrl_ready()
+                return
+
+        # First connection or same session
+        self.current_session_id = new_session_id
+        self.godot_pid = new_godot_pid
+
+        self._print_status(f"Godot connected (PID: {self.godot_pid}, session: {new_session_id[:8]}...)", "success")
+
+        # Write response
+        self._write_gdrl_ready()
+
+    def _write_gdrl_ready(self):
+        """Write gdrl_ready marker to acknowledge Godot connection"""
+        marker_paths = [
+            Path.home() / ".local/share/godot/app_userdata/brains/training_marker.json",
+            Path("training_marker.json"),
+        ]
+
+        marker_path = None
+        for path in marker_paths:
+            if path.exists():
+                marker_path = path
+                break
+
+        if not marker_path:
+            return
+
+        try:
+            ready_data = {
+                "event": "gdrl_ready",
+                "timestamp": time.time(),
+                "time_readable": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "session_id": self.current_session_id,
+                "gdrl_pid": os.getpid(),
+                "data": {
+                    "gdrl_pid": os.getpid(),
+                }
+            }
+
+            with open(marker_path, 'w') as f:
+                json.dump(ready_data, f, indent=2)
+
+        except IOError:
+            pass
+
+    def _check_process_alive(self, pid: int) -> bool:
+        """Check if a process with given PID is still running"""
+        if not pid:
+            return False
+
+        try:
+            # Sending signal 0 checks if process exists without affecting it
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
 
     def _handle_session_start(self, marker_data: Dict):
         """Handle game session start"""
@@ -281,6 +443,9 @@ class GDRLManager:
                 self.gdrl_process.kill()
             self._print_status("GDRL server stopped", "success")
 
+        # Reset timestamp tracking to allow processing new events after restart
+        self.last_processed_timestamp = 0.0
+
         # Wait a moment
         time.sleep(2)
 
@@ -292,12 +457,32 @@ class GDRLManager:
             self.running = False
 
     def _handle_crash(self):
-        """Handle GDRL crash with user prompt"""
+        """Handle GDRL crash with user prompt (or auto-restart on TimeoutError)"""
         self._print_header("GDRL Server Stopped")
 
         if self.gdrl_process:
             returncode = self.gdrl_process.returncode
             self._print_status(f"Exit code: {returncode}", "error")
+
+            # Check stderr for TimeoutError
+            is_timeout_error = False
+            try:
+                if self.gdrl_process.stderr:
+                    stderr_output = self.gdrl_process.stderr.read()
+                    if stderr_output:
+                        # Print the error for visibility
+                        print(stderr_output)
+                        if "TimeoutError" in stderr_output:
+                            is_timeout_error = True
+                            self._print_status("TimeoutError detected - auto-restarting GDRL...", "warning")
+            except Exception:
+                pass
+
+            # Auto-restart on TimeoutError
+            if is_timeout_error:
+                if self.start_gdrl():
+                    self.monitor_process()
+                return
 
         print(f"\n{Color.YELLOW}What would you like to do?{Color.END}")
         print(f"  {Color.BOLD}1{Color.END} - Restart GDRL server")
@@ -368,7 +553,7 @@ def load_config(config_path: Path) -> Dict[str, Any]:
             'training': {
                 'port': 11008,
                 'speedup': 1,
-                'max_episode_steps': 100000,
+                'max_episode_steps': 10000000,
                 'visualization': False
             },
             'session': {

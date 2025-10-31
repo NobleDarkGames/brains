@@ -11,6 +11,9 @@ var is_host := false
 var server_address := "127.0.0.1"
 var server_port := 7777
 
+# Loading screen target (set by menu before loading screen)
+var loading_target_scene := ""
+
 # Game settings (configurable by player)
 var num_zombies := 20
 var player_health := 100.0
@@ -119,6 +122,11 @@ func reset():
 	training_visualization = false
 
 
+func _ready():
+	"""Auto-load user settings on game start"""
+	load_user_settings()
+
+
 ## Export training configuration to JSON file for train.py script
 func export_training_config(file_path: String = "training_config.json") -> bool:
 	"""Export current training settings to JSON file for Python launcher"""
@@ -149,3 +157,188 @@ func export_training_config(file_path: String = "training_config.json") -> bool:
 	else:
 		push_error("[GlobalGameState] Failed to export training config to: " + file_path)
 		return false
+
+
+## Save user settings to persistent config file
+func save_user_settings() -> bool:
+	"""Save all configurable settings to user://game_settings.cfg"""
+	var config := ConfigFile.new()
+
+	# Game Session
+	config.set_value("game_session", "lives", game_lives)
+	config.set_value("game_session", "max_time_minutes", game_max_time_minutes)
+
+	# Gameplay
+	config.set_value("gameplay", "num_zombies", num_zombies)
+	config.set_value("gameplay", "player_health", player_health)
+	config.set_value("gameplay", "weapon_damage", weapon_damage)
+	config.set_value("gameplay", "fire_rate", fire_rate)
+
+	# Danger Time
+	config.set_value("danger_time", "enabled", danger_time_enabled)
+	config.set_value("danger_time", "normal_duration", normal_time_duration)
+	config.set_value("danger_time", "danger_duration", danger_time_duration)
+
+	# Scoring - Combat
+	config.set_value("scoring_combat", "kill_points", score_kill_points)
+	config.set_value("scoring_combat", "danger_kill_multiplier", score_danger_kill_multiplier)
+	config.set_value("scoring_combat", "damage_dealt_multiplier", score_damage_dealt_multiplier)
+
+	# Scoring - Builder
+	config.set_value("scoring_builder", "blocks_placed_points", score_blocks_placed_points)
+	config.set_value("scoring_builder", "blocks_destroyed_points", score_blocks_destroyed_points)
+
+	# Scoring - Explorer
+	config.set_value("scoring_explorer", "distance_multiplier", score_distance_traveled_multiplier)
+	config.set_value("scoring_explorer", "unique_areas_points", score_unique_areas_points)
+
+	# Scoring - Engagement & Survival
+	config.set_value("scoring_engagement", "engagement_multiplier", score_engagement_multiplier)
+	config.set_value("scoring_engagement", "engagement_cap", score_engagement_cap)
+	config.set_value("scoring_engagement", "survival_cap", score_survival_bonus_cap)
+
+	# Agent Rewards
+	config.set_value("agent_rewards", "template", agent_reward_template)
+	config.set_value("agent_rewards", "move_toward_player", reward_move_toward_player)
+	config.set_value("agent_rewards", "attack_hit", reward_attack_hit)
+	config.set_value("agent_rewards", "maintain_balance", reward_maintain_balance)
+	config.set_value("agent_rewards", "close_proximity", reward_close_proximity)
+	config.set_value("agent_rewards", "evasion", reward_evasion)
+	config.set_value("agent_rewards", "pack_coordination", reward_pack_coordination)
+	config.set_value("agent_rewards", "block_destroyed", reward_block_destroyed)
+	config.set_value("agent_rewards", "fall", penalty_fall)
+	config.set_value("agent_rewards", "stuck", penalty_stuck)
+	config.set_value("agent_rewards", "airborne", penalty_airborne)
+	config.set_value("agent_rewards", "juke", penalty_juke)
+	config.set_value("agent_rewards", "energy_cost", penalty_energy_cost)
+	config.set_value("agent_rewards", "melee_damage", penalty_melee_damage)
+	config.set_value("agent_rewards", "ranged_damage", penalty_ranged_damage)
+	config.set_value("agent_rewards", "melee_range_threshold", melee_range_threshold)
+
+	# Training Config
+	config.set_value("training", "port", training_port)
+	config.set_value("training", "speedup", training_speedup)
+	config.set_value("training", "max_episode_steps", training_max_episode_steps)
+	config.set_value("training", "visualization", training_visualization)
+
+	var err := config.save("user://game_settings.cfg")
+	if err == OK:
+		print("[GlobalGameState] User settings saved to user://game_settings.cfg")
+		return true
+	else:
+		push_error("[GlobalGameState] Failed to save user settings. Error code: " + str(err))
+		return false
+
+
+## Load user settings from persistent config file
+func load_user_settings() -> bool:
+	"""Load all configurable settings from user://game_settings.cfg if it exists"""
+	var config := ConfigFile.new()
+	var err := config.load("user://game_settings.cfg")
+
+	if err != OK:
+		# File doesn't exist or couldn't be loaded - use defaults
+		if err == ERR_FILE_NOT_FOUND:
+			print("[GlobalGameState] No saved settings found. Using defaults.")
+		else:
+			push_warning("[GlobalGameState] Failed to load user settings. Error code: " + str(err))
+		return false
+
+	# Game Session
+	if config.has_section_key("game_session", "lives"):
+		game_lives = config.get_value("game_session", "lives")
+	if config.has_section_key("game_session", "max_time_minutes"):
+		game_max_time_minutes = config.get_value("game_session", "max_time_minutes")
+
+	# Gameplay
+	if config.has_section_key("gameplay", "num_zombies"):
+		num_zombies = config.get_value("gameplay", "num_zombies")
+	if config.has_section_key("gameplay", "player_health"):
+		player_health = config.get_value("gameplay", "player_health")
+	if config.has_section_key("gameplay", "weapon_damage"):
+		weapon_damage = config.get_value("gameplay", "weapon_damage")
+	if config.has_section_key("gameplay", "fire_rate"):
+		fire_rate = config.get_value("gameplay", "fire_rate")
+
+	# Danger Time
+	if config.has_section_key("danger_time", "enabled"):
+		danger_time_enabled = config.get_value("danger_time", "enabled")
+	if config.has_section_key("danger_time", "normal_duration"):
+		normal_time_duration = config.get_value("danger_time", "normal_duration")
+	if config.has_section_key("danger_time", "danger_duration"):
+		danger_time_duration = config.get_value("danger_time", "danger_duration")
+
+	# Scoring - Combat
+	if config.has_section_key("scoring_combat", "kill_points"):
+		score_kill_points = config.get_value("scoring_combat", "kill_points")
+	if config.has_section_key("scoring_combat", "danger_kill_multiplier"):
+		score_danger_kill_multiplier = config.get_value("scoring_combat", "danger_kill_multiplier")
+	if config.has_section_key("scoring_combat", "damage_dealt_multiplier"):
+		score_damage_dealt_multiplier = config.get_value("scoring_combat", "damage_dealt_multiplier")
+
+	# Scoring - Builder
+	if config.has_section_key("scoring_builder", "blocks_placed_points"):
+		score_blocks_placed_points = config.get_value("scoring_builder", "blocks_placed_points")
+	if config.has_section_key("scoring_builder", "blocks_destroyed_points"):
+		score_blocks_destroyed_points = config.get_value("scoring_builder", "blocks_destroyed_points")
+
+	# Scoring - Explorer
+	if config.has_section_key("scoring_explorer", "distance_multiplier"):
+		score_distance_traveled_multiplier = config.get_value("scoring_explorer", "distance_multiplier")
+	if config.has_section_key("scoring_explorer", "unique_areas_points"):
+		score_unique_areas_points = config.get_value("scoring_explorer", "unique_areas_points")
+
+	# Scoring - Engagement & Survival
+	if config.has_section_key("scoring_engagement", "engagement_multiplier"):
+		score_engagement_multiplier = config.get_value("scoring_engagement", "engagement_multiplier")
+	if config.has_section_key("scoring_engagement", "engagement_cap"):
+		score_engagement_cap = config.get_value("scoring_engagement", "engagement_cap")
+	if config.has_section_key("scoring_engagement", "survival_cap"):
+		score_survival_bonus_cap = config.get_value("scoring_engagement", "survival_cap")
+
+	# Agent Rewards
+	if config.has_section_key("agent_rewards", "template"):
+		agent_reward_template = config.get_value("agent_rewards", "template")
+	if config.has_section_key("agent_rewards", "move_toward_player"):
+		reward_move_toward_player = config.get_value("agent_rewards", "move_toward_player")
+	if config.has_section_key("agent_rewards", "attack_hit"):
+		reward_attack_hit = config.get_value("agent_rewards", "attack_hit")
+	if config.has_section_key("agent_rewards", "maintain_balance"):
+		reward_maintain_balance = config.get_value("agent_rewards", "maintain_balance")
+	if config.has_section_key("agent_rewards", "close_proximity"):
+		reward_close_proximity = config.get_value("agent_rewards", "close_proximity")
+	if config.has_section_key("agent_rewards", "evasion"):
+		reward_evasion = config.get_value("agent_rewards", "evasion")
+	if config.has_section_key("agent_rewards", "pack_coordination"):
+		reward_pack_coordination = config.get_value("agent_rewards", "pack_coordination")
+	if config.has_section_key("agent_rewards", "block_destroyed"):
+		reward_block_destroyed = config.get_value("agent_rewards", "block_destroyed")
+	if config.has_section_key("agent_rewards", "fall"):
+		penalty_fall = config.get_value("agent_rewards", "fall")
+	if config.has_section_key("agent_rewards", "stuck"):
+		penalty_stuck = config.get_value("agent_rewards", "stuck")
+	if config.has_section_key("agent_rewards", "airborne"):
+		penalty_airborne = config.get_value("agent_rewards", "airborne")
+	if config.has_section_key("agent_rewards", "juke"):
+		penalty_juke = config.get_value("agent_rewards", "juke")
+	if config.has_section_key("agent_rewards", "energy_cost"):
+		penalty_energy_cost = config.get_value("agent_rewards", "energy_cost")
+	if config.has_section_key("agent_rewards", "melee_damage"):
+		penalty_melee_damage = config.get_value("agent_rewards", "melee_damage")
+	if config.has_section_key("agent_rewards", "ranged_damage"):
+		penalty_ranged_damage = config.get_value("agent_rewards", "ranged_damage")
+	if config.has_section_key("agent_rewards", "melee_range_threshold"):
+		melee_range_threshold = config.get_value("agent_rewards", "melee_range_threshold")
+
+	# Training Config
+	if config.has_section_key("training", "port"):
+		training_port = config.get_value("training", "port")
+	if config.has_section_key("training", "speedup"):
+		training_speedup = config.get_value("training", "speedup")
+	if config.has_section_key("training", "max_episode_steps"):
+		training_max_episode_steps = config.get_value("training", "max_episode_steps")
+	if config.has_section_key("training", "visualization"):
+		training_visualization = config.get_value("training", "visualization")
+
+	print("[GlobalGameState] User settings loaded from user://game_settings.cfg")
+	return true
