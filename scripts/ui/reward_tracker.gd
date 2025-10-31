@@ -37,10 +37,8 @@ func _register_agents() -> void:
 			var ai_controller = zombie.get_node("AIController")
 			register_agent(ai_controller)
 
-	print("[RewardTracker] Registered ", registered_agents.size(), " agents")
-
 	if registered_agents.size() == 0:
-		print("[RewardTracker] WARNING: No agents found! Will retry in 0.5 seconds...")
+		push_warning("[RewardTracker] No agents found! Will retry in 0.5 seconds...")
 		await get_tree().create_timer(0.5).timeout
 		_register_agents()
 
@@ -56,11 +54,8 @@ func register_agent(agent) -> void:
 	# Connect to agent's episode end signal
 	if agent.has_signal("episode_ended"):
 		agent.episode_ended.connect(_on_agent_episode_ended.bind(agent))
-		print("[RewardTracker] Connected to agent: ", agent.get_parent().name, " episode_ended signal")
 	else:
-		print("[RewardTracker] WARNING: Agent ", agent.get_parent().name, " does not have episode_ended signal!")
-
-	print("[RewardTracker] Registered agent: ", agent.get_parent().name)
+		push_warning("[RewardTracker] Agent " + agent.get_parent().name + " does not have episode_ended signal!")
 
 
 ## Handle agent episode end (NOTE: Not used in continuous training mode)
@@ -110,12 +105,10 @@ func _connect_to_graph() -> void:
 		# Connect new dual-metric signal if available
 		if graph.has_method("add_metrics"):
 			metrics_sampled.connect(graph.add_metrics)
-			print("[RewardTracker] Connected metrics_sampled to RewardGraph.add_metrics()")
 		# Fallback to old single-metric signal
 		elif graph.has_method("add_reward"):
 			episode_completed.connect(graph.add_reward)
-			print("[RewardTracker] Connected episode_completed to RewardGraph.add_reward()")
 		else:
-			print("[RewardTracker] Warning: RewardGraph has no compatible methods")
+			push_warning("[RewardTracker] RewardGraph has no compatible methods")
 	else:
-		print("[RewardTracker] Warning: RewardGraph not found")
+		push_warning("[RewardTracker] RewardGraph not found")

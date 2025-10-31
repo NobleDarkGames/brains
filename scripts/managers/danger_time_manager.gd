@@ -88,14 +88,12 @@ func _toggle_danger_time():
 		danger_time_started.emit()
 		if audio_start.stream:
 			audio_start.play()
-		print("[DangerTime] ", GlobalGameState.EVENT_NAME, " STARTED! Duration: ", GlobalGameState.danger_time_duration, "s")
 	else:
 		# End danger time, return to normal
 		time_until_next_event = GlobalGameState.normal_time_duration
 		danger_time_ended.emit()
 		if audio_end.stream:
 			audio_end.play()
-		print("[DangerTime] ", GlobalGameState.EVENT_NAME, " ended. Next event in: ", GlobalGameState.normal_time_duration, "s")
 
 
 func _load_audio_assets():

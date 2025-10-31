@@ -34,7 +34,7 @@ func set_player_data(rank: int, player_name: String, score_data: Dictionary) -> 
 
 	# Set score
 	var total_score: float = score_data.get("total", 0.0)
-	score_label.text = "Score: %s pts" % _format_number(total_score)
+	score_label.text = "Score: %s pts" % UIFormatting.format_number(total_score)
 
 	# Set stats summary
 	var metrics: Dictionary = score_data.get("metrics", {})
@@ -45,7 +45,7 @@ func set_player_data(rank: int, player_name: String, score_data: Dictionary) -> 
 	stats_label.text = "Kills: %d | Distance: %.0fm | Time: %s" % [
 		kills,
 		distance,
-		_format_time(time_alive)
+		UIFormatting.format_time(time_alive)
 	]
 
 	# Color-code rank
@@ -93,37 +93,14 @@ func _format_score_breakdown(score_data: Dictionary) -> String:
 	text += "  Unique Areas Visited: %d\n\n" % metrics.get("unique_areas", 0)
 
 	text += "SURVIVAL:\n"
-	text += "  Time Alive: %s\n" % _format_time(metrics.get("time_alive", 0.0))
+	text += "  Time Alive: %s\n" % UIFormatting.format_time(metrics.get("time_alive", 0.0))
 	text += "  Deaths: %d\n\n" % metrics.get("deaths", 0)
 
 	text += "SCORE BREAKDOWN:\n"
-	text += "  Combat: %s pts\n" % _format_number(score_data.get("combat", 0.0))
-	text += "  Builder: %s pts\n" % _format_number(score_data.get("builder", 0.0))
-	text += "  Explorer: %s pts\n" % _format_number(score_data.get("explorer", 0.0))
-	text += "  Engagement: %s pts\n" % _format_number(score_data.get("engagement", 0.0))
+	text += "  Combat: %s pts\n" % UIFormatting.format_number(score_data.get("combat", 0.0))
+	text += "  Builder: %s pts\n" % UIFormatting.format_number(score_data.get("builder", 0.0))
+	text += "  Explorer: %s pts\n" % UIFormatting.format_number(score_data.get("explorer", 0.0))
+	text += "  Engagement: %s pts\n" % UIFormatting.format_number(score_data.get("engagement", 0.0))
 	text += "  Survival Multiplier: ×%.2f\n" % score_data.get("survival_mult", 1.0)
 
 	return text
-
-
-func _format_time(seconds: float) -> String:
-	"""Format time in MM:SS format"""
-	var mins: int = int(seconds / 60.0)
-	var secs: int = int(seconds) % 60
-	return "%02d:%02d" % [mins, secs]
-
-
-func _format_number(value: float) -> String:
-	"""Format number with comma separators"""
-	var num_str := str(int(value))
-	var result := ""
-	var count := 0
-
-	for i in range(num_str.length() - 1, -1, -1):
-		if count == 3:
-			result = "," + result
-			count = 0
-		result = num_str[i] + result
-		count += 1
-
-	return result

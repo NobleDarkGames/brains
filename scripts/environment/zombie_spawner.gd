@@ -16,7 +16,7 @@ class_name ZombieSpawner
 @export var level_max := Vector3(150, 0, 150)
 
 ## Player spawn exclusion
-@export var min_distance_from_player_spawn := 30.0  # Minimum distance from nearest player spawn
+@export var min_distance_from_player_spawn := 10.0  # Minimum distance from nearest player spawn
 @export var auto_detect_player_spawns := true  # Auto-detect from GameManager
 
 ## Spawn point pool
@@ -126,7 +126,6 @@ func _detect_player_spawn_points():
 
 	if game_manager and "spawn_points" in game_manager:
 		player_spawn_points = game_manager.spawn_points.duplicate()
-		print("ZombieSpawner: Detected ", player_spawn_points.size(), " player spawn points from GameManager")
 	else:
 		push_warning("ZombieSpawner: Could not find GameManager or spawn_points. Using fallback center spawn.")
 		player_spawn_points = [Vector3(0, 0.5, 0)]
@@ -185,6 +184,22 @@ func _get_valid_spawn_position(pos: Vector3) -> Dictionary:
 		# There's something above us (ceiling/overhang)
 		return {"valid": false, "position": pos}
 
+	# Check GridMap cells are not occupied at spawn position
+	var gridmap = get_tree().get_first_node_in_group("gridmap")
+	if gridmap and gridmap is GridMap:
+		# Check a 2x3x2 volume for zombie (width, height, depth)
+		var check_positions = [
+			corrected_pos,  # Center
+			corrected_pos + Vector3(0, 1, 0),  # Mid level
+			corrected_pos + Vector3(0, 2, 0),  # Head level
+		]
+
+		for check_pos in check_positions:
+			var grid_pos = gridmap.local_to_map(gridmap.to_local(check_pos))
+			var cell_item = gridmap.get_cell_item(grid_pos)
+			if cell_item != GridMap.INVALID_CELL_ITEM:
+				return {"valid": false, "position": pos}  # Block in the way
+
 	return {"valid": true, "position": corrected_pos}
 
 
@@ -233,12 +248,6 @@ func _generate_spawn_points():
 		# Position is valid - add the corrected position (snapped to ground)
 		valid_spawn_points.append(validation_result.position)
 
-	# Report generation results
-	print("ZombieSpawner: Generated ", valid_spawn_points.size(), "/", num_spawn_points, " valid spawn points")
-	print("  - Attempts: ", attempts)
-	print("  - Rejected (too close to player): ", rejected_too_close)
-	print("  - Rejected (invalid ground): ", rejected_invalid_ground)
-
 	if valid_spawn_points.is_empty():
 		push_error("ZombieSpawner: Could not generate any valid spawn points! Check level bounds and min_distance settings.")
 		# Fallback to a single point far from all player spawns
@@ -249,7 +258,6 @@ func _generate_spawn_points():
 
 ## Regenerate spawn points (call if map changes at runtime)
 func regenerate_spawn_points():
-	print("ZombieSpawner: Regenerating spawn points...")
 	if auto_detect_player_spawns:
 		_detect_player_spawn_points()
 	_generate_spawn_points()
@@ -266,9 +274,7 @@ func validate_player_spawn_points() -> Array:
 			invalid_spawns.append({"index": i, "position": spawn_pos})
 			push_warning("ZombieSpawner: Player spawn point ", i, " at ", spawn_pos, " is not on valid ground!")
 
-	if invalid_spawns.is_empty():
-		print("ZombieSpawner: All ", player_spawn_points.size(), " player spawn points are valid")
-	else:
+	if not invalid_spawns.is_empty():
 		push_warning("ZombieSpawner: Found ", invalid_spawns.size(), " invalid player spawn points")
 
 	return invalid_spawns

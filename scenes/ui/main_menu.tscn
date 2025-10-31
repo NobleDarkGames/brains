@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3 uid="uid://bk4v8j2m9n3x1"]
+[gd_scene load_steps=2 format=3 uid="uid://bk4v8j2nan3x1"]
 
-[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_main_menu"]
+[ext_resource type="Script" uid="uid://brj4fw3fbvqka" path="res://scripts/ui/main_menu.gd" id="1_main_menu"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -37,14 +37,14 @@ theme_override_constants/separation = 20
 
 [node name="Title" type="Label" parent="VBoxContainer"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 48
-text = "ZOMBIE FPS"
+theme_override_font_sizes/font_size = 128
+text = "BRAINS"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="VBoxContainer"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "AI trains in real-time during gameplay"
+theme_override_font_sizes/font_size = 21
+text = "Zombies that get smarter than you"
 horizontal_alignment = 1
 
 [node name="Spacer1" type="Control" parent="VBoxContainer"]

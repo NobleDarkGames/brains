@@ -23,7 +23,21 @@ func _ready():
 	num_dummies = GlobalGameState.num_training_dummies
 
 	if spawn_on_ready:
-		call_deferred("spawn_all_dummies")
+		call_deferred("_initialize_spawning")
+
+
+## Initialize spawning after structures are built
+func _initialize_spawning():
+	# Wait for physics to be ready
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# Wait an additional frame to ensure structures are built
+	# StructureBuilder waits 2 physics frames then builds
+	await get_tree().physics_frame
+
+	# Now spawn dummies in validated open areas
+	spawn_all_dummies()
 
 
 ## Spawn all training dummies
@@ -82,27 +96,32 @@ func _get_dummy_spawn_position() -> Vector3:
 		push_warning("TrainingDummySpawner: No zombie spawn points available, using fallback")
 		return Vector3(0, 0.5, 0)
 
-	# Pick a random zombie spawn point
-	var zombie_spawn: Vector3 = zombie_spawner.valid_spawn_points[randi() % zombie_spawner.valid_spawn_points.size()]
+	# Try multiple times to find a valid position
+	var max_attempts: int = 20
+	for attempt in range(max_attempts):
+		# Pick a random zombie spawn point
+		var zombie_spawn: Vector3 = zombie_spawner.valid_spawn_points[randi() % zombie_spawner.valid_spawn_points.size()]
 
-	# Generate random offset within ring around zombie spawn
-	var angle: float = randf() * TAU
-	var distance: float = randf_range(spawn_radius_min, spawn_radius_max)
-	var offset: Vector3 = Vector3(
-		cos(angle) * distance,
-		0,
-		sin(angle) * distance
-	)
+		# Generate random offset within ring around zombie spawn
+		var angle: float = randf() * TAU
+		var distance: float = randf_range(spawn_radius_min, spawn_radius_max)
+		var offset: Vector3 = Vector3(
+			cos(angle) * distance,
+			0,
+			sin(angle) * distance
+		)
 
-	var spawn_pos: Vector3 = zombie_spawn + offset
+		var spawn_pos: Vector3 = zombie_spawn + offset
 
-	# Validate spawn position (ensure on ground)
-	var validation_result: Dictionary = _validate_spawn_position(spawn_pos)
-	if validation_result.valid:
-		return validation_result.position
-	else:
-		# Fallback: use zombie spawn point directly
-		return zombie_spawn
+		# Validate spawn position (ensure on ground and not in structures)
+		var validation_result: Dictionary = _validate_spawn_position(spawn_pos)
+		if validation_result.valid:
+			return validation_result.position
+
+	# All attempts failed - use zombie spawn point directly (should be safe)
+	var fallback_spawn: Vector3 = zombie_spawner.valid_spawn_points[randi() % zombie_spawner.valid_spawn_points.size()]
+	push_warning("TrainingDummySpawner: Could not find valid offset position after ", max_attempts, " attempts, using zombie spawn directly")
+	return fallback_spawn
 
 
 ## Validate spawn position and snap to ground
@@ -127,6 +146,35 @@ func _validate_spawn_position(pos: Vector3) -> Dictionary:
 	# Use ground hit point
 	var ground_point: Vector3 = result.position
 	var corrected_pos: Vector3 = Vector3(pos.x, ground_point.y + 0.5, pos.z)
+
+	# Check for ceiling clearance (dummies need ~2 blocks of space)
+	var ceiling_check_start: Vector3 = corrected_pos
+	var ceiling_check_end: Vector3 = corrected_pos + Vector3.UP * 3.0
+	var ceiling_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ceiling_check_start, ceiling_check_end)
+	ceiling_query.collide_with_areas = false
+	ceiling_query.collide_with_bodies = true
+
+	var ceiling_result: Dictionary = space_state.intersect_ray(ceiling_query)
+	if not ceiling_result.is_empty():
+		# Not enough vertical clearance
+		return {"valid": false, "position": pos}
+
+	# Check GridMap for nearby blocks that could cause intersection
+	var gridmap: GridMap = get_tree().get_first_node_in_group("gridmap")
+	if gridmap and gridmap is GridMap:
+		# Check the spawn position and surrounding cells
+		var check_positions: Array = [
+			corrected_pos,  # Center
+			corrected_pos + Vector3(0, 1, 0),  # Mid height
+			corrected_pos + Vector3(0, 2, 0),  # Head height
+		]
+
+		for check_pos in check_positions:
+			var grid_pos: Vector3i = gridmap.local_to_map(gridmap.to_local(check_pos))
+			var cell_item: int = gridmap.get_cell_item(grid_pos)
+			if cell_item != GridMap.INVALID_CELL_ITEM:
+				# Block in the way
+				return {"valid": false, "position": pos}
 
 	return {"valid": true, "position": corrected_pos}
 

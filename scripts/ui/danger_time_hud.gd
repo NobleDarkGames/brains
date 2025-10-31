@@ -43,14 +43,14 @@ func _ready():
 func _process(delta: float):
 	# Flash warning label when danger time is active
 	if is_flashing:
-		warning_flash_time += delta * 3.0  # Flash speed
-		var alpha := (sin(warning_flash_time) + 1.0) / 2.0  # 0.0 to 1.0
-		warning_label.modulate.a = 0.6 + (alpha * 0.4)  # 0.6 to 1.0
+		var flash_result: Dictionary = PulseAnimation.pulse(warning_flash_time, delta, 3.0)
+		warning_flash_time = flash_result.time
+		warning_label.modulate.a = 0.6 + (flash_result.value * 0.4)  # 0.6 to 1.0
 
 		# Pulse the borders
-		pulse_time += delta * PULSE_SPEED
-		var pulse := (sin(pulse_time) + 1.0) / 2.0  # 0.0 to 1.0
-		var border_alpha := BORDER_PULSE_MIN + (pulse * (BORDER_PULSE_MAX - BORDER_PULSE_MIN))
+		var pulse_result: Dictionary = PulseAnimation.pulse(pulse_time, delta, PULSE_SPEED)
+		pulse_time = pulse_result.time
+		var border_alpha: float = BORDER_PULSE_MIN + (pulse_result.value * (BORDER_PULSE_MAX - BORDER_PULSE_MIN))
 		_set_border_alpha(border_alpha)
 
 

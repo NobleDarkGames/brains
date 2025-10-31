@@ -17,7 +17,7 @@ signal health_changed(new_health: float)
 
 # Physics
 @export var gravity := 9.8
-@export var fall_threshold := 0.3  # Dot product threshold to detect falling
+@export var fall_threshold: float = GameConstants.UPRIGHT_THRESHOLD  # Dot product threshold to detect falling
 
 # Training mode
 @export var continuous_training := true  # If true, respawn on death instead of destroying
@@ -575,57 +575,18 @@ func _on_attack_area_body_entered(body):
 ## Setup audio players for zombie sounds
 func _setup_audio_players() -> void:
 	"""Create and configure AudioStreamPlayer3D nodes for zombie sounds"""
-	# Audio file paths
-	const AUDIO_PATHS := {
-		"attack": "res://audio/sfx/zombie/attack_bite.ogg",
-		"damage": "res://audio/sfx/zombie/hit_flesh.ogg",
-		"death": "res://audio/sfx/zombie/death_01.ogg",
-		"idle_groan": "res://audio/sfx/zombie/idle_groan_01.ogg",
-	}
-
-	# Create attack player
-	audio_attack = AudioStreamPlayer3D.new()
-	audio_attack.name = "AudioAttack"
-	audio_attack.bus = "SFX"
-	audio_attack.max_distance = 25.0
-	audio_attack.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_attack)
-	_load_audio_stream(audio_attack, AUDIO_PATHS["attack"])
-
-	# Create damage player
-	audio_damage = AudioStreamPlayer3D.new()
-	audio_damage.name = "AudioDamage"
-	audio_damage.bus = "SFX"
-	audio_damage.max_distance = 20.0
-	audio_damage.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_damage)
-	_load_audio_stream(audio_damage, AUDIO_PATHS["damage"])
-
-	# Create death player
-	audio_death = AudioStreamPlayer3D.new()
-	audio_death.name = "AudioDeath"
-	audio_death.bus = "SFX"
-	audio_death.max_distance = 30.0
-	audio_death.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_death)
-	_load_audio_stream(audio_death, AUDIO_PATHS["death"])
-
-	# Create idle groan player
-	audio_idle_groan = AudioStreamPlayer3D.new()
-	audio_idle_groan.name = "AudioIdleGroan"
-	audio_idle_groan.bus = "SFX"
-	audio_idle_groan.max_distance = 40.0  # Groans travel far for atmosphere
-	audio_idle_groan.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_idle_groan)
-	_load_audio_stream(audio_idle_groan, AUDIO_PATHS["idle_groan"])
+	audio_attack = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioAttack", "res://audio/sfx/zombie/attack_bite.ogg", "SFX", 25.0
+	)
+	audio_damage = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioDamage", "res://audio/sfx/zombie/hit_flesh.ogg", "SFX", 20.0
+	)
+	audio_death = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioDeath", "res://audio/sfx/zombie/death_01.ogg", "SFX", 30.0
+	)
+	audio_idle_groan = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioIdleGroan", "res://audio/sfx/zombie/idle_groan_01.ogg", "SFX", 40.0
+	)
 
 	# Initialize groan timer
 	groan_timer = randf_range(5.0, 15.0)
-
-
-## Load audio stream into player (with graceful failure)
-func _load_audio_stream(player: AudioStreamPlayer3D, path: String) -> void:
-	if ResourceLoader.exists(path):
-		player.stream = load(path)
-	else:
-		push_warning("[Zombie] Audio file not found: %s" % path)

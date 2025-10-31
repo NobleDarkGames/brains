@@ -82,36 +82,12 @@ func _ready() -> void:
 
 ## Setup audio players for block sounds
 func _setup_audio_players() -> void:
-	const AUDIO_PATHS := {
-		"place": "res://audio/sfx/building/block_place.ogg",
-		"destroy": "res://audio/sfx/building/block_destroy.ogg",
-	}
-
-	# Create place sound player
-	audio_place = AudioStreamPlayer3D.new()
-	audio_place.name = "AudioPlace"
-	audio_place.bus = "SFX"
-	audio_place.max_distance = 20.0
-	audio_place.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_place)
-
-	if ResourceLoader.exists(AUDIO_PATHS["place"]):
-		audio_place.stream = load(AUDIO_PATHS["place"])
-	else:
-		push_warning("BlockPlacer: Missing audio file: %s" % AUDIO_PATHS["place"])
-
-	# Create destroy sound player
-	audio_destroy = AudioStreamPlayer3D.new()
-	audio_destroy.name = "AudioDestroy"
-	audio_destroy.bus = "SFX"
-	audio_destroy.max_distance = 20.0
-	audio_destroy.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_destroy)
-
-	if ResourceLoader.exists(AUDIO_PATHS["destroy"]):
-		audio_destroy.stream = load(AUDIO_PATHS["destroy"])
-	else:
-		push_warning("BlockPlacer: Missing audio file: %s" % AUDIO_PATHS["destroy"])
+	audio_place = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioPlace", "res://audio/sfx/building/block_place.ogg", "SFX", 20.0
+	)
+	audio_destroy = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioDestroy", "res://audio/sfx/building/block_destroy.ogg", "SFX", 20.0
+	)
 
 
 ## Find GridMap node in scene tree
@@ -254,29 +230,12 @@ func remove_block(world_position: Vector3) -> bool:
 ## Destroy a block at crosshair with 50% chance of returning it to inventory
 ## Returns true if a block was successfully destroyed
 func destroy_block_at_crosshair() -> bool:
-	print("[BlockPlacer] destroy_block_at_crosshair() called")
-
-	if not gridmap:
-		print("[BlockPlacer] ERROR: gridmap is null!")
-		return false
-
-	if not camera:
-		print("[BlockPlacer] ERROR: camera is null!")
+	if not gridmap or not camera:
 		return false
 
 	var target := get_target_position()
-	if not target.hit:
-		print("[BlockPlacer] No target hit by raycast")
+	if not target.hit or target.hit_object != gridmap:
 		return false
-
-	print("[BlockPlacer] Raycast hit: ", target.hit_object.name if target.hit_object else "null")
-
-	# Check if we hit the gridmap
-	if target.hit_object != gridmap:
-		print("[BlockPlacer] Did not hit gridmap, hit: ", target.hit_object.name)
-		return false
-
-	print("[BlockPlacer] Hit gridmap at position: ", target.hit_position)
 
 	# Get the grid position of the block we hit
 	# Use the hit position minus a small offset in the normal direction
@@ -285,17 +244,10 @@ func destroy_block_at_crosshair() -> bool:
 	var hit_cell_center: Vector3 = target.hit_position - (target.normal * (cell_size * 0.1))
 	var grid_pos: Vector3i = gridmap.local_to_map(gridmap.to_local(hit_cell_center))
 
-	print("[BlockPlacer] Grid position: ", grid_pos)
-
 	# Check if there's actually a block there
 	var existing_item := gridmap.get_cell_item(grid_pos)
-	print("[BlockPlacer] Cell item at grid pos: ", existing_item)
-
 	if existing_item == GridMap.INVALID_CELL_ITEM:
-		print("[BlockPlacer] No block at grid position")
 		return false  # No block to destroy
-
-	print("[BlockPlacer] Block found! Destroying...")
 
 	# Remove the block from gridmap
 	gridmap.set_cell_item(grid_pos, GridMap.INVALID_CELL_ITEM)
@@ -316,18 +268,10 @@ func destroy_block_at_crosshair() -> bool:
 		block_health_manager.call_deferred("unregister_block", grid_pos)
 
 	# 50% chance to return block to inventory
-	var got_refund = randf() < 0.5
-	if got_refund:
-		if inventory:
-			inventory.add_blocks(1)
-			print("[BlockPlacer] Block returned to inventory")
-		else:
-			print("[BlockPlacer] Refund rolled but inventory is null")
-	else:
-		print("[BlockPlacer] No refund this time")
+	if randf() < 0.5 and inventory:
+		inventory.add_blocks(1)
 
 	block_removed.emit(grid_pos)
-	print("[BlockPlacer] Block destroyed successfully!")
 	return true
 
 
@@ -530,12 +474,10 @@ func _is_block_placer_weapon_equipped() -> bool:
 ## Returns Dictionary with: {exists: bool, grid_pos: Vector3i, block_type: int}
 func get_block_at_crosshair() -> Dictionary:
 	if not gridmap or not camera or not block_health_manager:
-		print("[BlockPlacer] get_block_at_crosshair: Missing components (gridmap: %s, camera: %s, health_mgr: %s)" % [gridmap != null, camera != null, block_health_manager != null])
 		return {"exists": false, "grid_pos": Vector3i.ZERO, "block_type": -1}
 
 	var target := get_target_position()
 	if not target.hit or target.hit_object != gridmap:
-		# This is normal - not aiming at gridmap
 		return {"exists": false, "grid_pos": Vector3i.ZERO, "block_type": -1}
 
 	# Get the grid position of the block we hit
@@ -546,13 +488,10 @@ func get_block_at_crosshair() -> Dictionary:
 	# Check if block exists
 	var existing_item := gridmap.get_cell_item(grid_pos)
 	if existing_item == GridMap.INVALID_CELL_ITEM:
-		print("[BlockPlacer] get_block_at_crosshair: No block at grid pos %s" % grid_pos)
 		return {"exists": false, "grid_pos": Vector3i.ZERO, "block_type": -1}
 
 	# Get block type from health manager
 	var block_type: int = block_health_manager.get_block_type(grid_pos)
-	print("[BlockPlacer] get_block_at_crosshair: Found block type %d at %s" % [block_type, grid_pos])
-
 	return {"exists": true, "grid_pos": grid_pos, "block_type": block_type}
 
 
@@ -616,17 +555,13 @@ func upgrade_block_at_crosshair() -> Dictionary:
 ## Check if block at crosshair can be upgraded
 func can_upgrade_block_at_crosshair() -> bool:
 	if not block_health_manager:
-		print("[BlockPlacer] can_upgrade_block_at_crosshair: No health manager")
 		return false
 
 	var block_info = get_block_at_crosshair()
 	if not block_info.exists:
-		print("[BlockPlacer] can_upgrade_block_at_crosshair: No block at crosshair")
 		return false
 
-	var can_upgrade = block_health_manager.can_upgrade_block(block_info.grid_pos)
-	print("[BlockPlacer] can_upgrade_block_at_crosshair: Block type %d, can upgrade: %s" % [block_info.block_type, can_upgrade])
-	return can_upgrade
+	return block_health_manager.can_upgrade_block(block_info.grid_pos)
 
 
 ## Get upgrade cost for block at crosshair
@@ -634,19 +569,12 @@ func can_upgrade_block_at_crosshair() -> bool:
 func get_upgrade_cost_at_crosshair() -> int:
 	var block_info = get_block_at_crosshair()
 	if not block_info.exists:
-		print("[BlockPlacer] get_upgrade_cost_at_crosshair: No block exists")
 		return 0
 
-	var current_type: int = block_info.block_type
-	print("[BlockPlacer] get_upgrade_cost_at_crosshair: Current block type %d" % current_type)
-
-	match current_type:
+	match block_info.block_type:
 		0:  # Cardboard -> Wood
-			print("[BlockPlacer] get_upgrade_cost_at_crosshair: Cardboard->Wood cost: 3")
 			return 3
 		1:  # Wood -> Stone
-			print("[BlockPlacer] get_upgrade_cost_at_crosshair: Wood->Stone cost: 5")
 			return 5
 		_:
-			print("[BlockPlacer] get_upgrade_cost_at_crosshair: Invalid type or max tier")
 			return 0

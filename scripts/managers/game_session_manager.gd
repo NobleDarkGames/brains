@@ -4,6 +4,7 @@ class_name GameSessionManager extends Node
 
 # Preload dependencies
 const PlayerScoreTrackerScript = preload("res://scripts/scoring/player_score_tracker.gd")
+const TasteForBrainsWarning = preload("res://scripts/ui/taste_for_brains_warning.gd")
 
 # Signals
 signal session_ended(results: Array)  # Array of score dictionaries
@@ -16,16 +17,26 @@ var session_active: bool = false
 var session_start_time: float = 0.0
 var session_max_time: float = 0.0  # In seconds
 var session_elapsed_time: float = 0.0
+var has_zombie_tasted_blood: bool = false  # Tracks if zombies have hit player this session
 
 # Player tracking
 var player_lives: Dictionary = {}  # player_id → int
 var player_trackers: Dictionary = {}  # player_id → PlayerScoreTracker
 var player_nodes: Dictionary = {}  # player_id → Node (FPSPlayer reference)
 
+# UI components
+var taste_for_brains_warning: Node = null
+
 
 func _ready():
 	"""Initialize the session manager"""
-	pass
+	# Add to group for easy discovery
+	add_to_group("session_manager")
+
+	# Create the taste for brains warning UI
+	taste_for_brains_warning = TasteForBrainsWarning.new()
+	taste_for_brains_warning.name = "TasteForBrainsWarning"
+	add_child(taste_for_brains_warning)
 
 
 func _process(delta: float) -> void:
@@ -61,10 +72,11 @@ func start_session() -> void:
 	player_trackers.clear()
 	player_nodes.clear()
 
-	print("[GameSessionManager] Session started: %.1f minute limit, %d lives per player" % [
-		GlobalGameState.game_max_time_minutes,
-		GlobalGameState.game_lives
-	])
+	# Reset warning trigger
+	has_zombie_tasted_blood = false
+
+	# No background music during gameplay due to GDRL sync lag
+	# Sound effects will still work fine
 
 	session_started.emit()
 
@@ -101,18 +113,11 @@ func register_player(player: Node, player_id: int, player_name: String = "") -> 
 	# Manually update player's score_tracker reference (since @onready already ran)
 	if "score_tracker" in player:
 		player.score_tracker = tracker
-		print("[GameSessionManager] Successfully set player.score_tracker reference for player %d" % player_id)
 	else:
 		push_warning("[GameSessionManager] Player %d does not have 'score_tracker' property!" % player_id)
 
 	player_trackers[player_id] = tracker
 	player_nodes[player_id] = player
-
-	print("[GameSessionManager] Registered player %d (%s) with %d lives and score tracker" % [
-		player_id,
-		tracker.player_name,
-		player_lives[player_id]
-	])
 
 
 func unregister_player(player_id: int) -> void:
@@ -124,8 +129,6 @@ func unregister_player(player_id: int) -> void:
 
 	player_lives.erase(player_id)
 	player_nodes.erase(player_id)
-
-	print("[GameSessionManager] Unregistered player %d" % player_id)
 
 
 func on_player_death(player_id: int) -> void:
@@ -140,8 +143,6 @@ func on_player_death(player_id: int) -> void:
 	# Decrement lives
 	player_lives[player_id] -= 1
 	var lives_remaining: int = player_lives[player_id]
-
-	print("[GameSessionManager] Player %d died. Lives remaining: %d" % [player_id, lives_remaining])
 
 	# Update score tracker
 	if player_id in player_trackers:
@@ -168,6 +169,17 @@ func on_player_respawn(player_id: int) -> void:
 	if player_id in player_trackers:
 		var tracker: Node = player_trackers[player_id]
 		tracker.on_respawn()
+
+
+func on_first_zombie_hit() -> void:
+	"""Called when any zombie successfully hits a player for the first time this session"""
+	if has_zombie_tasted_blood:
+		return  # Already triggered this session
+
+	has_zombie_tasted_blood = true
+
+	if taste_for_brains_warning:
+		taste_for_brains_warning.show_warning()
 
 
 func get_player_tracker(player_id: int) -> Node:
@@ -199,9 +211,6 @@ func end_session(reason: String) -> void:
 
 	session_active = false
 
-	print("[GameSessionManager] Session ended: %s" % reason)
-	print("[GameSessionManager] Session duration: %.1f minutes" % (session_elapsed_time / 60.0))
-
 	# Collect all player scores
 	var results: Array = []
 	for player_id in player_trackers:
@@ -220,17 +229,6 @@ func end_session(reason: String) -> void:
 
 	# Sort by score (descending)
 	results.sort_custom(func(a, b): return a.score > b.score)
-
-	# Print results
-	print("[GameSessionManager] Final Scores:")
-	for i in range(results.size()):
-		var result: Dictionary = results[i]
-		print("  %d. %s: %.0f pts (%d lives remaining)" % [
-			i + 1,
-			result.player_name,
-			result.score,
-			result.lives_remaining
-		])
 
 	# Emit session ended signal
 	session_ended.emit(results)

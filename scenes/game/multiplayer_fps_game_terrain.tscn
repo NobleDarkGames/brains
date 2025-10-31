@@ -1,0 +1,143 @@
+[gd_scene load_steps=18 format=3 uid="uid://dwumyrtdhrli4"]
+
+[ext_resource type="PackedScene" uid="uid://b8h3m5n2qaq1r" path="res://scenes/characters/zombie.tscn" id="1_zombie"]
+[ext_resource type="PackedScene" uid="uid://bpx8r4j6nan2q" path="res://scenes/characters/fps_player.tscn" id="2_fps_player"]
+[ext_resource type="Texture2D" uid="uid://em1yrrs85xe6" path="res://external/Blue Sky Skybox Pack/night moon/jettelly_moon_LEFT.png" id="3_nvoqt"]
+[ext_resource type="Script" uid="uid://bxx4bdsf11yyi" path="res://scripts/debug_sync.gd" id="3_sync"]
+[ext_resource type="Script" uid="uid://ca178fu7akr6s" path="res://scripts/environment/zombie_spawner.gd" id="4_spawner"]
+[ext_resource type="Script" uid="uid://dhlqawfdmksme" path="res://scripts/multiplayer/game_manager.gd" id="5_game_manager"]
+[ext_resource type="Script" uid="uid://crvuc66310ojo" path="res://scripts/environment/agent_monitor.gd" id="6_monitor"]
+[ext_resource type="Script" uid="uid://e6824rt6sxb2" path="res://scripts/ui/reward_tracker.gd" id="7_tracker"]
+[ext_resource type="Script" uid="uid://c8k3m5n2qar1s" path="res://scripts/ui/reward_graph.gd" id="8_graph"]
+[ext_resource type="Script" uid="uid://2irimu865nj7" path="res://scripts/environment/danger_time_visuals.gd" id="9_danger_visuals"]
+[ext_resource type="Script" uid="uid://dbnqopvaw3gao" path="res://scripts/building/block_health_manager.gd" id="10_block_health"]
+[ext_resource type="Script" uid="uid://bpwp0crimejpl" path="res://scripts/environment/structure_builder.gd" id="11_structure_builder"]
+[ext_resource type="Script" path="res://scripts/environment/terrain_generator.gd" id="12_terrain"]
+[ext_resource type="Script" uid="uid://bhuvn2cmxvi3s" path="res://scripts/managers/game_session_manager.gd" id="13_session_manager"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_0uhqj"]
+panorama = ExtResource("3_nvoqt")
+
+[sub_resource type="Sky" id="Sky_nvoqt"]
+sky_material = SubResource("PanoramaSkyMaterial_0uhqj")
+
+[sub_resource type="Environment" id="Environment_game"]
+background_mode = 2
+background_color = Color(0.12, 0.16, 0.22, 1)
+background_energy_multiplier = 0.8
+sky = SubResource("Sky_nvoqt")
+ambient_light_source = 3
+ambient_light_color = Color(0.7, 0.75, 0.85, 1)
+ambient_light_sky_contribution = 0.3
+ambient_light_energy = 0.6
+reflected_light_source = 1
+tonemap_mode = 2
+tonemap_exposure = 1.1
+tonemap_white = 1.2
+ssr_enabled = true
+ssao_enabled = true
+ssao_radius = 2.0
+ssao_intensity = 1.5
+ssao_power = 2.0
+ssil_enabled = true
+glow_enabled = true
+glow_levels/2 = 0.5
+glow_levels/4 = 0.3
+glow_intensity = 0.3
+glow_strength = 0.8
+glow_bloom = 0.15
+glow_blend_mode = 1
+fog_enabled = true
+fog_light_color = Color(0.65, 0.7, 0.8, 1)
+fog_light_energy = 0.5
+fog_sun_scatter = 0.05
+fog_density = 0.002
+fog_aerial_perspective = 0.3
+fog_sky_affect = 0.5
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.01
+volumetric_fog_albedo = Color(0.7, 0.75, 0.85, 1)
+volumetric_fog_emission_energy = 0.0
+volumetric_fog_ambient_inject = 0.5
+adjustment_enabled = true
+adjustment_brightness = 1.05
+adjustment_contrast = 1.1
+adjustment_saturation = 1.15
+
+[node name="MultiplayerFPSGameTerrain" type="Node3D"]
+
+[node name="GridMap" type="GridMap" parent="." groups=["gridmap"]]
+cell_size = Vector3(1.5, 1.5, 1.5)
+
+[node name="BlockHealthManager" type="Node" parent="." groups=["block_health"]]
+script = ExtResource("10_block_health")
+
+[node name="StructureBuilder" type="Node" parent="."]
+script = ExtResource("11_structure_builder")
+enabled = false
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_game")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 20, 0)
+light_color = Color(1, 0.95, 0.9, 1)
+light_energy = 1.2
+light_indirect_energy = 1.5
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.5
+shadow_blur = 1.5
+directional_shadow_mode = 1
+directional_shadow_split_2 = 0.3
+directional_shadow_split_3 = 0.6
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 150.0
+
+[node name="DangerTimeVisuals" type="Node" parent="."]
+script = ExtResource("9_danger_visuals")
+
+[node name="Terrain" type="StaticBody3D" parent="." groups=["terrain"]]
+script = ExtResource("12_terrain")
+
+[node name="GameManager" type="Node" parent="."]
+script = ExtResource("5_game_manager")
+player_scene = ExtResource("2_fps_player")
+
+[node name="GameSessionManager" type="Node" parent="." groups=["session_manager"]]
+script = ExtResource("13_session_manager")
+
+[node name="ZombieSpawner" type="Node3D" parent="."]
+script = ExtResource("4_spawner")
+zombie_scene = ExtResource("1_zombie")
+num_zombies = 20
+training_phase = 3
+validate_spawn_positions = false
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ZombieSpawner"]
+_spawnable_scenes = PackedStringArray("uid://b8h3m5n2qaq1r")
+spawn_path = NodePath("..")
+
+[node name="Sync" type="Node" parent="."]
+script = ExtResource("3_sync")
+
+[node name="AgentMonitor" type="Node" parent="."]
+script = ExtResource("6_monitor")
+log_interval = 10.0
+
+[node name="RewardTracker" type="Node" parent="."]
+script = ExtResource("7_tracker")
+
+[node name="TrainingUI" type="CanvasLayer" parent="."]
+
+[node name="RewardGraph" type="Control" parent="TrainingUI"]
+layout_mode = 3
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -420.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = 270.0
+grow_horizontal = 0
+script = ExtResource("8_graph")

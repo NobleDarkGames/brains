@@ -30,8 +30,8 @@ func show_end_screen(session_duration: float, max_duration: float, results: Arra
 	"""
 	# Update duration
 	duration_label.text = "Session Duration: %s / %s" % [
-		_format_time(session_duration),
-		_format_time(max_duration)
+		UIFormatting.format_time(session_duration),
+		UIFormatting.format_time(max_duration)
 	]
 
 	# Clear existing cards
@@ -88,13 +88,6 @@ func _on_play_again_pressed() -> void:
 
 	# Use deferred call to ensure cleanup completes
 	get_tree().call_deferred("reload_current_scene")
-
-
-func _format_time(seconds: float) -> String:
-	"""Format time in MM:SS format"""
-	var mins: int = int(seconds / 60.0)
-	var secs: int = int(seconds) % 60
-	return "%02d:%02d" % [mins, secs]
 
 
 func _set_all_children_process_mode(node: Node, mode: ProcessMode) -> void:

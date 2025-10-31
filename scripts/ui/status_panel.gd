@@ -53,7 +53,7 @@ func _process(delta: float) -> void:
 	# Update danger time countdown
 	if is_danger_time:
 		danger_time_remaining = DangerTimeManager.get_time_remaining()
-		pulse_time += delta * 3.0  # Pulse speed
+		pulse_time = PulseAnimation.update_pulse_time(pulse_time, delta, 3.0)
 		_update_danger_time_display()
 
 	# Update other stats periodically (every frame is fine, they change rarely)
@@ -157,8 +157,8 @@ func _update_danger_time_display() -> void:
 	danger_time_label.text = "%s: %s" % [GlobalGameState.EVENT_NAME, time_str]
 
 	# Pulse the danger time text
-	var pulse: float = (sin(pulse_time) + 1.0) / 2.0  # 0.0 to 1.0
-	var scale_factor: float = 1.0 + (pulse * 0.1)  # 1.0 to 1.1
+	var pulse_value: float = PulseAnimation.get_pulse_value(pulse_time)
+	var scale_factor: float = 1.0 + (pulse_value * 0.1)  # 1.0 to 1.1
 	danger_time_label.scale = Vector2(scale_factor, scale_factor)
 
 	# Color based on urgency

@@ -47,18 +47,16 @@ func _process(delta: float):
 
 
 func _on_danger_time_started():
-	print("[DangerTimeVisuals] Sky turning red - ", GlobalGameState.EVENT_NAME, " started!")
 	_start_transition(danger_light_color)
 
 
 func _on_danger_time_ended():
-	print("[DangerTimeVisuals] Sky returning to normal - ", GlobalGameState.EVENT_NAME, " ended")
 	_start_transition(normal_light_color)
 
 
 func _on_danger_time_warning():
-	print("[DangerTimeVisuals] ", GlobalGameState.EVENT_NAME, " warning - 10 seconds!")
 	# Could add a quick flash or pulsing effect here
+	pass
 
 
 func _start_transition(new_color: Color):

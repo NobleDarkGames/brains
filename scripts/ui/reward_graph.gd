@@ -56,7 +56,6 @@ func _draw() -> void:
 
 ## Add new reward data point
 func add_reward(reward: float, episode: int) -> void:
-	print("[RewardGraph] Adding data point: Sample ", episode, " Reward: ", reward)
 	reward_data.append(reward)
 	episode_count = episode
 
@@ -84,7 +83,6 @@ func add_reward(reward: float, episode: int) -> void:
 
 ## Add new metrics data point (reward + survival time)
 func add_metrics(reward: float, survival: float, sample: int) -> void:
-	print("[RewardGraph] Adding metrics: Sample ", sample, " Reward: %.2f Survival: %.1fs" % [reward, survival])
 	reward_data.append(reward)
 	survival_data.append(survival)
 	episode_count = sample

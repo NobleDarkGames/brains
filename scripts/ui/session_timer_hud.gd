@@ -51,9 +51,9 @@ func _find_session_manager() -> void:
 func _process(delta: float) -> void:
 	if is_urgent:
 		# Create pulsing scale animation
-		pulse_time += delta * PULSE_SPEED
-		var pulse := (sin(pulse_time) + 1.0) / 2.0  # 0.0 to 1.0
-		var target_scale := PULSE_MIN_SCALE + (pulse * (PULSE_MAX_SCALE - PULSE_MIN_SCALE))
+		var result: Dictionary = PulseAnimation.pulse(pulse_time, delta, PULSE_SPEED)
+		pulse_time = result.time
+		var target_scale: float = PULSE_MIN_SCALE + (result.value * (PULSE_MAX_SCALE - PULSE_MIN_SCALE))
 		scale = Vector2(target_scale, target_scale)
 
 

@@ -59,7 +59,7 @@ func _ready():
 func _process(delta: float):
 	elapsed_time += delta
 	time_since_tip_change += delta
-	pulse_time += delta
+	pulse_time = PulseAnimation.update_pulse_time(pulse_time, delta, 2.5)
 
 	# Flashy pulsing animation on main loading label
 	_update_pulse_animation()
@@ -204,12 +204,12 @@ func _animate_entrance_safe() -> void:
 
 func _update_pulse_animation() -> void:
 	"""Continuous pulsing animation on the main loading label"""
-	# Smooth sine wave pulse for scale
-	var pulse_scale := 1.0 + sin(pulse_time * 2.5) * 0.08
+	# Smooth sine wave pulse for scale (using raw sine for -1 to 1 range)
+	var pulse_scale := 1.0 + sin(pulse_time) * 0.08
 	loading_label.scale = Vector2(pulse_scale, pulse_scale)
 
 	# Pulsing glow effect using modulate
-	var pulse_brightness := 1.0 + sin(pulse_time * 2.5) * 0.15
+	var pulse_brightness := 1.0 + sin(pulse_time) * 0.15
 	loading_label.modulate = Color(pulse_brightness, pulse_brightness, pulse_brightness, 1.0)
 
 

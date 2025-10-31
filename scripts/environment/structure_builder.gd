@@ -105,6 +105,24 @@ func _build_all_structures() -> void:
 	_build_tall_observation_tower(Vector3i(-100, 0, 100))   # SW corner
 	_build_tall_observation_tower(Vector3i(100, 0, 100))    # SE corner
 
+	# Tapered climbing towers scattered in empty spaces for agent climbing training
+	_build_tapered_climbing_tower(Vector3i(-90, 0, -50), 0)   # Variation 0
+	_build_tapered_climbing_tower(Vector3i(90, 0, -50), 1)    # Variation 1
+	_build_tapered_climbing_tower(Vector3i(-90, 0, 50), 2)    # Variation 2
+	_build_tapered_climbing_tower(Vector3i(90, 0, 50), 0)     # Variation 0
+	_build_tapered_climbing_tower(Vector3i(-50, 0, -90), 1)   # Variation 1
+	_build_tapered_climbing_tower(Vector3i(50, 0, -90), 2)    # Variation 2
+	_build_tapered_climbing_tower(Vector3i(-50, 0, 90), 0)    # Variation 0
+	_build_tapered_climbing_tower(Vector3i(50, 0, 90), 1)     # Variation 1
+	_build_tapered_climbing_tower(Vector3i(-70, 0, -30), 2)   # Variation 2
+	_build_tapered_climbing_tower(Vector3i(70, 0, -30), 0)    # Variation 0
+	_build_tapered_climbing_tower(Vector3i(-70, 0, 30), 1)    # Variation 1
+	_build_tapered_climbing_tower(Vector3i(70, 0, 30), 2)     # Variation 2
+	_build_tapered_climbing_tower(Vector3i(-30, 0, -70), 0)   # Variation 0
+	_build_tapered_climbing_tower(Vector3i(30, 0, -70), 1)    # Variation 1
+	_build_tapered_climbing_tower(Vector3i(-30, 0, 70), 2)    # Variation 2
+	_build_tapered_climbing_tower(Vector3i(30, 0, 70), 0)     # Variation 0
+
 
 ## Build a large warehouse with pillar cover
 func _build_warehouse(center: Vector3i) -> void:
@@ -994,6 +1012,106 @@ func _place_block_safe(grid_pos: Vector3i) -> bool:
 	gridmap.set_cell_item(grid_pos, 0)
 	_register_block(grid_pos)
 	return true
+
+
+## Build a tapered climbing tower with variations
+func _build_tapered_climbing_tower(center: Vector3i, variation: int) -> void:
+	"""Tapered tower (wider at base, narrower at top) designed for agent climbing training"""
+	var tower_height: int
+	var base_size: int
+	var taper_rate: float
+	var has_platforms: bool
+	var has_steps: bool
+
+	# Three variations with different characteristics
+	match variation:
+		0:  # Tall and gradual taper
+			tower_height = 18
+			base_size = 12
+			taper_rate = 0.5
+			has_platforms = true
+			has_steps = false
+		1:  # Medium height with steeper taper and steps
+			tower_height = 14
+			base_size = 10
+			taper_rate = 0.65
+			has_platforms = false
+			has_steps = true
+		2:  # Shorter with very wide base and stepped sides
+			tower_height = 12
+			base_size = 14
+			taper_rate = 0.8
+			has_platforms = true
+			has_steps = true
+		_:
+			tower_height = 15
+			base_size = 11
+			taper_rate = 0.6
+			has_platforms = false
+			has_steps = false
+
+	# Build tapered pyramid from ground up
+	for h in range(tower_height):
+		# Calculate size at this height (linear taper)
+		var current_size: int = max(2, int(base_size - (float(h) * taper_rate)))
+
+		# Build the outer shell at this level
+		for x in range(-current_size, current_size + 1):
+			for z in range(-current_size, current_size + 1):
+				# Determine if this position should have a block
+				var is_edge: bool = (abs(x) == current_size or abs(z) == current_size)
+				var is_corner: bool = (abs(x) == current_size and abs(z) == current_size)
+
+				# Solid base for first 2 levels
+				if h < 2:
+					_place_block_safe(center + Vector3i(x, h, z))
+				# Stepped exterior on sides (helps climbing)
+				elif has_steps and is_edge and not is_corner:
+					# Create step pattern every 2 blocks height
+					if h % 2 == 0 or abs(x) % 2 == h % 2 or abs(z) % 2 == h % 2:
+						_place_block_safe(center + Vector3i(x, h, z))
+				# Just corners and edges (hollow interior)
+				elif is_edge:
+					_place_block_safe(center + Vector3i(x, h, z))
+
+		# Add platforms at intervals for variation 0 and 2
+		if has_platforms and h > 3 and h % 4 == 0 and current_size > 3:
+			var platform_size: int = current_size - 2
+			for x in range(-platform_size, platform_size + 1):
+				for z in range(-platform_size, platform_size + 1):
+					_place_block_safe(center + Vector3i(x, h, z))
+
+			# Railings on platform with gaps
+			for i in range(-platform_size, platform_size + 1):
+				if abs(i) % 3 != 0:  # Gaps for movement
+					_place_block_safe(center + Vector3i(i, h + 1, -platform_size))
+					_place_block_safe(center + Vector3i(i, h + 1, platform_size))
+					_place_block_safe(center + Vector3i(-platform_size, h + 1, i))
+					_place_block_safe(center + Vector3i(platform_size, h + 1, i))
+
+	# Top platform cap
+	var top_size: int = max(2, int(base_size - (float(tower_height) * taper_rate)))
+	for x in range(-top_size, top_size + 1):
+		for z in range(-top_size, top_size + 1):
+			_place_block_safe(center + Vector3i(x, tower_height, z))
+
+	# Add external stairs/ramps for variation 1 and 2
+	if has_steps:
+		# Winding external staircase
+		for h in range(0, tower_height - 2):
+			var current_size: int = max(3, int(base_size - (float(h) * taper_rate)))
+			var angle: int = h * 25  # Spiral around tower
+			var rad: float = deg_to_rad(angle)
+			var stair_x: int = int(cos(rad) * (current_size + 1))
+			var stair_z: int = int(sin(rad) * (current_size + 1))
+
+			# Place stair blocks protruding from tower
+			_place_block_safe(center + Vector3i(stair_x, h, stair_z))
+			# Make stairs 2-wide for easier climbing
+			if abs(stair_x) > abs(stair_z):
+				_place_block_safe(center + Vector3i(stair_x, h, stair_z + 1 if stair_z >= 0 else stair_z - 1))
+			else:
+				_place_block_safe(center + Vector3i(stair_x + 1 if stair_x >= 0 else stair_x - 1, h, stair_z))
 
 
 ## Register block with health manager

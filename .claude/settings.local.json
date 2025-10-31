@@ -26,7 +26,15 @@
       "WebFetch(domain:playercounter.com)",
       "WebFetch(domain:tryevidence.com)",
       "WebFetch(domain:arcaderage.co)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(python3:*)",
+      "WebFetch(domain:medium.com)",
+      "WebFetch(domain:www.ongamedesign.net)",
+      "Bash(timeout 8 godot:*)",
+      "Bash(timeout 12 godot:*)",
+      "WebFetch(domain:book.leveldesignbook.com)",
+      "Bash(/home/user/dev/brains/.venv/bin/gdrl:*)",
+      "Bash(find:*)"
     ],
     "deny": [],
     "ask": []

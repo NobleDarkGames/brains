@@ -2,8 +2,7 @@ extends CharacterBody3D
 ## First-person shooter player controller for multiplayer
 ## Designed to work as training target for RL zombies
 ##
-## Uses hybrid weapon system: shooting logic in player with optional
-## weapon resource support for future extensibility
+## Uses weapon system for flexible weapon changing and management
 
 class_name FPSPlayer
 
@@ -17,27 +16,17 @@ signal respawned
 @export var jump_velocity: float = 7.5
 @export var mouse_sensitivity: float = 0.002
 
-# Combat parameters - Can be overridden by weapon resource
+# Combat parameters
 @export var max_health: float = 100.0
 @export var respawn_delay: float = 3.0
-@export var fire_rate: float = 0.15
-@export var damage_per_shot: float = 25.0
-@export var weapon_range: float = 300.0  # Maximum shooting distance
 
 # Physics parameters
 @export var gravity: float = 9.8
-
-# Optional weapon resource (for future extensibility)
-@export var current_weapon_resource: Resource = null
-
-# Feature flag: when true, uses new weapon system; when false, uses legacy shoot() code
-@export var use_weapon_system: bool = true
 
 # State variables
 var health: float = max_health
 var is_dead: bool = false
 var can_move: bool = true
-var shot_cooldown: float = 0.0
 var spawn_position: Vector3 = Vector3.ZERO
 var spawn_rotation: Vector3 = Vector3.ZERO
 var player_id: int = 1
@@ -61,7 +50,6 @@ var camera_base_rotation: Vector3 = Vector3.ZERO
 @onready var weapon_script: Weapon = null  # Will be set if weapon has Weapon script
 @onready var weapon_manager: WeaponManager = get_node_or_null("WeaponManager")  # Optional for multi-weapon support
 @onready var crosshair: Control = $HUD/Crosshair
-@onready var block_placer: Node = get_node_or_null("BlockPlacer")
 @onready var health_fill: ColorRect = $HUD/HealthBar/HealthFill
 @onready var health_text: Label = $HUD/HealthBar/HealthText
 @onready var pause_menu: Control = get_node_or_null("HUD/PauseMenu")
@@ -99,8 +87,6 @@ func _ready() -> void:
 	# Apply settings from GlobalGameState
 	max_health = GlobalGameState.player_health
 	health = max_health
-	damage_per_shot = GlobalGameState.weapon_damage
-	fire_rate = GlobalGameState.fire_rate
 
 	# Store spawn point
 	spawn_position = global_position
@@ -132,9 +118,6 @@ func _ready() -> void:
 		weapon_manager.call_deferred("_discover_weapons")
 		# Equip first weapon after discovery
 		weapon_manager.call_deferred("equip_weapon", 0)
-
-	# Load stats from weapon resource if available
-	_load_weapon_stats()
 
 	# Connect block placer signals for scoring
 	var block_placer_tool = camera.get_node_or_null("BlockPlacerTool")
@@ -185,6 +168,12 @@ func _physics_process(delta: float) -> void:
 	# Handle tilde key for debug mode toggle
 	if Input.is_action_just_pressed("toggle_debug_mode"):
 		DebugModeManager.toggle_debug_mode()
+		# Ensure player has ammo when entering debug mode
+		if DebugModeManager.debug_mode_active:
+			var inventory = get_node_or_null("PlayerInventory")
+			if inventory and inventory.ammo_count < 1:
+				inventory.ammo_count = 1
+				inventory.ammo_changed.emit(inventory.ammo_count)
 
 	# Camera shake (update even when paused so danger time effects are visible)
 	_update_camera_shake(delta)
@@ -251,24 +240,19 @@ func _physics_process(delta: float) -> void:
 		score_tracker.update_position(global_position)
 
 	# Check if player fell off map
-	if global_position.y < -10.0:
+	if global_position.y < GameConstants.FALL_OFF_MAP_Y:
 		_respawn()
 		return
 
 	# Weapon bobbing
 	_update_weapon_bob(delta)
 
-	# Update shot cooldown
-	if shot_cooldown > 0:
-		shot_cooldown -= delta
+	# Shooting (handled by WeaponManager)
+	if weapon_manager and Input.is_action_pressed("shoot"):
+		await weapon_manager.try_shoot()
 
-	# Shooting (semi-auto with fire rate limit)
-	if Input.is_action_pressed("shoot") and shot_cooldown <= 0:
-		shoot()
-		shot_cooldown = fire_rate
-
-	# Weapon switching (only if WeaponManager is available)
-	if weapon_manager and use_weapon_system:
+	# Weapon switching (handled by WeaponManager)
+	if weapon_manager:
 		# Number keys for direct weapon selection
 		if Input.is_action_just_pressed("weapon_1"):
 			weapon_manager.equip_weapon(0)
@@ -283,11 +267,6 @@ func _physics_process(delta: float) -> void:
 			weapon_manager.next_weapon()
 		elif Input.is_action_just_pressed("weapon_previous"):
 			weapon_manager.previous_weapon()
-
-	# Block placement (disabled when using weapon system - only Block Placer weapon can place/destroy)
-	# Legacy block placement is disabled to prevent conflicts with weapon system
-	if block_placer and not use_weapon_system:
-		block_placer.handle_placement_input()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -370,92 +349,6 @@ func _on_block_destroyed() -> void:
 	"""Called when player destroys a block"""
 	if score_tracker:
 		score_tracker.on_block_destroyed()
-
-
-## Load weapon stats from weapon resource if available
-func _load_weapon_stats() -> void:
-	if current_weapon_resource and current_weapon_resource is WeaponResource:
-		fire_rate = current_weapon_resource.fire_rate
-		damage_per_shot = current_weapon_resource.damage
-		bob_frequency = current_weapon_resource.bob_frequency
-		bob_amplitude = current_weapon_resource.bob_amplitude
-
-
-## Primary shooting function
-## When use_weapon_system=true: delegates to weapon script or WeaponManager
-## When use_weapon_system=false: uses legacy proven working code
-func shoot() -> void:
-	# NEW WEAPON SYSTEM PATH
-	if use_weapon_system:
-		# Try WeaponManager first (multi-weapon support)
-		if weapon_manager:
-			if await weapon_manager.try_shoot():
-				# WeaponManager handled everything via signals
-				return
-			else:
-				# Weapon on cooldown, do nothing
-				return
-		# Fall back to single weapon script
-		elif weapon_script:
-			if weapon_script.try_shoot(camera):
-				# Weapon handled everything via signals
-				return
-			else:
-				# Weapon on cooldown, do nothing
-				return
-
-	# LEGACY PATH - exact copy from working version
-	# This is the proven code that reliably hits zombies
-	# DO NOT modify unless absolutely necessary
-
-	# Trigger recoil animation
-	recoil_time = 0.1
-
-	# Play weapon shot sound
-	if audio_weapon_shot and audio_weapon_shot.stream:
-		audio_weapon_shot.play()
-
-	# Flash crosshair on shoot
-	_flash_crosshair()
-
-	# Basic raycast shooting
-	var space_state := get_world_3d().direct_space_state
-	var camera_pos := camera.global_position
-	var camera_forward := -camera.global_transform.basis.z
-
-	var query := PhysicsRayQueryParameters3D.create(
-		camera_pos,
-		camera_pos + camera_forward * weapon_range
-	)
-	query.exclude = [self]
-	# Explicitly set to detect all layers
-	query.collision_mask = 0xFFFFFFFF
-
-	var result := space_state.intersect_ray(query)
-
-	if result:
-		var hit_object: Node3D = result.collider
-		var hit_pos: Vector3 = result.position
-
-		# Show impact marker at hit location
-		_show_impact_marker(hit_pos, hit_object.is_in_group("zombies"))
-
-		# Damage zombies via RPC
-		if hit_object.is_in_group("zombies") and hit_object.has_method("take_damage_rpc"):
-			var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-			hit_object.rpc("take_damage_rpc", damage_per_shot, my_id)
-
-			# Track damage dealt for scoring
-			if score_tracker:
-				score_tracker.on_damage_dealt(damage_per_shot)
-			else:
-				push_warning("[FPSPlayer] No score_tracker found! Cannot track damage.")
-
-			# Visual feedback: brief color flash on hit
-			_show_hit_effect(hit_object)
-
-			# Crosshair hit feedback (red flash)
-			_flash_crosshair(UITheme.CROSSHAIR_HIT, 0.15)
 
 
 ## Apply damage to this player
@@ -846,74 +739,21 @@ func _on_zombie_died(killer: Node) -> void:
 ## Setup audio players for player sounds
 func _setup_audio_players() -> void:
 	"""Create and configure AudioStreamPlayer3D nodes for player sounds"""
-	# Audio file paths
-	const AUDIO_PATHS := {
-		"footstep": "res://audio/sfx/player/footstep_01.ogg",
-		"jump": "res://audio/sfx/player/jump.ogg",
-		"land": "res://audio/sfx/player/land.ogg",
-		"damage": "res://audio/sfx/player/damage_grunt_01.ogg",
-		"death": "res://audio/sfx/player/death.ogg",
-		"weapon_shot": "res://audio/sfx/weapons/rifle_shot.ogg",
-	}
-
-	# Create footsteps player
-	audio_footsteps = AudioStreamPlayer3D.new()
-	audio_footsteps.name = "AudioFootsteps"
-	audio_footsteps.bus = "SFX"
-	audio_footsteps.max_distance = 20.0  # Audible within 20 meters
-	audio_footsteps.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_footsteps)
-	_load_audio_stream(audio_footsteps, AUDIO_PATHS["footstep"])
-
-	# Create jump player
-	audio_jump = AudioStreamPlayer3D.new()
-	audio_jump.name = "AudioJump"
-	audio_jump.bus = "SFX"
-	audio_jump.max_distance = 15.0
-	audio_jump.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_jump)
-	_load_audio_stream(audio_jump, AUDIO_PATHS["jump"])
-
-	# Create land player
-	audio_land = AudioStreamPlayer3D.new()
-	audio_land.name = "AudioLand"
-	audio_land.bus = "SFX"
-	audio_land.max_distance = 15.0
-	audio_land.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_land)
-	_load_audio_stream(audio_land, AUDIO_PATHS["land"])
-
-	# Create damage player
-	audio_damage = AudioStreamPlayer3D.new()
-	audio_damage.name = "AudioDamage"
-	audio_damage.bus = "SFX"
-	audio_damage.max_distance = 25.0
-	audio_damage.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_damage)
-	_load_audio_stream(audio_damage, AUDIO_PATHS["damage"])
-
-	# Create death player
-	audio_death = AudioStreamPlayer3D.new()
-	audio_death.name = "AudioDeath"
-	audio_death.bus = "SFX"
-	audio_death.max_distance = 30.0
-	audio_death.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_death)
-	_load_audio_stream(audio_death, AUDIO_PATHS["death"])
-
-	# Create weapon shot player
-	audio_weapon_shot = AudioStreamPlayer3D.new()
-	audio_weapon_shot.name = "AudioWeaponShot"
-	audio_weapon_shot.bus = "SFX"
-	audio_weapon_shot.max_distance = 100.0  # Gunshots travel far
-	audio_weapon_shot.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(audio_weapon_shot)
-	_load_audio_stream(audio_weapon_shot, AUDIO_PATHS["weapon_shot"])
-
-
-## Load audio stream into player (with graceful failure)
-func _load_audio_stream(player: AudioStreamPlayer3D, path: String) -> void:
-	if ResourceLoader.exists(path):
-		player.stream = load(path)
-	else:
-		push_warning("[FPSPlayer] Audio file not found: %s" % path)
+	audio_footsteps = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioFootsteps", "res://audio/sfx/player/footstep_01.ogg", "SFX", 20.0
+	)
+	audio_jump = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioJump", "res://audio/sfx/player/jump.ogg", "SFX", 15.0
+	)
+	audio_land = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioLand", "res://audio/sfx/player/land.ogg", "SFX", 15.0
+	)
+	audio_damage = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioDamage", "res://audio/sfx/player/damage_grunt_01.ogg", "SFX", 25.0
+	)
+	audio_death = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioDeath", "res://audio/sfx/player/death.ogg", "SFX", 30.0
+	)
+	audio_weapon_shot = AudioPlayerFactory.create_and_add_3d_player(
+		self, "AudioWeaponShot", "res://audio/sfx/weapons/rifle_shot.ogg", "SFX", 100.0
+	)

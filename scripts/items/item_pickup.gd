@@ -61,6 +61,25 @@ func _on_body_entered(body: Node3D) -> void:
 		push_warning("ItemPickup: Player has no inventory!")
 		return
 
+	# Play pickup sound via AudioManager
+	if AudioManager:
+		# Create a one-shot audio player at the pickup location
+		var audio_player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		audio_player.bus = "SFX"
+		audio_player.max_distance = 15.0
+		get_tree().root.add_child(audio_player)
+		audio_player.global_position = global_position
+
+		# Load and play pickup sound
+		var pickup_sound_path: String = "res://audio/sfx/items/pickup.ogg"
+		if ResourceLoader.exists(pickup_sound_path):
+			audio_player.stream = load(pickup_sound_path)
+			audio_player.play()
+			# Clean up audio player after sound finishes
+			audio_player.finished.connect(audio_player.queue_free)
+		else:
+			audio_player.queue_free()
+
 	# Add items to inventory based on type
 	match item_type:
 		"blocks":

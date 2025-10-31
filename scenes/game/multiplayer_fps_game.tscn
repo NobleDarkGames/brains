@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3 uid="uid://e26y3py5vyg0"]
+[gd_scene load_steps=22 format=3 uid="uid://e26y3py5vyg0"]
 
 [ext_resource type="PackedScene" uid="uid://b8h3m5n2qaq1r" path="res://scenes/characters/zombie.tscn" id="1_zombie"]
 [ext_resource type="PackedScene" uid="uid://bpx8r4j6nan2q" path="res://scenes/characters/fps_player.tscn" id="2_fps_player"]
@@ -11,6 +11,8 @@
 [ext_resource type="Script" uid="uid://c8k3m5n2qar1s" path="res://scripts/ui/reward_graph.gd" id="8_graph"]
 [ext_resource type="Script" uid="uid://2irimu865nj7" path="res://scripts/environment/danger_time_visuals.gd" id="9_danger_visuals"]
 [ext_resource type="Script" uid="uid://dbnqopvaw3gao" path="res://scripts/building/block_health_manager.gd" id="10_block_health"]
+[ext_resource type="Script" uid="uid://nb608hl5kvft" path="res://scripts/environment/training_dummy_spawner.gd" id="10_vi4nv"]
+[ext_resource type="PackedScene" path="res://scenes/characters/training_dummy.tscn" id="11_fr0d2"]
 [ext_resource type="Script" uid="uid://bpwp0crimejpl" path="res://scripts/environment/structure_builder.gd" id="11_structure_builder"]
 [ext_resource type="Script" uid="uid://bhuvn2cmxvi3s" path="res://scripts/managers/game_session_manager.gd" id="13_session_manager"]
 
@@ -140,6 +142,11 @@ training_phase = 3
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="ZombieSpawner"]
 _spawnable_scenes = PackedStringArray("uid://b8h3m5n2qaq1r")
 spawn_path = NodePath("..")
+
+[node name="TrainingDummySpawner" type="Node3D" parent="." node_paths=PackedStringArray("zombie_spawner")]
+script = ExtResource("10_vi4nv")
+training_dummy_scene = ExtResource("11_fr0d2")
+zombie_spawner = NodePath("../ZombieSpawner")
 
 [node name="Sync" type="Node" parent="."]
 script = ExtResource("3_sync")
