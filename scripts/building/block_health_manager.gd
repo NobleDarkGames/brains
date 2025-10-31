@@ -13,10 +13,14 @@ var gridmap: GridMap
 ## HP tracking: grid_position → current HP
 var block_health: Dictionary = {}
 
+## Block type tracking: grid_position → block type
+var block_types: Dictionary = {}
+
 ## Block type stats (HP per type)
 const BLOCK_STATS = {
-	0: {"name": "Cardboard", "max_hp": 1, "color": Color(0.45, 0.38, 0.28)}
-	# Future: 1: Wood (20 HP), 2: Stone (50 HP), 3: Metal (100 HP)
+	0: {"name": "Cardboard", "max_hp": 1, "color": Color(0.45, 0.38, 0.28)},
+	1: {"name": "Wood", "max_hp": 3, "color": Color(0.35, 0.25, 0.15)},
+	2: {"name": "Stone", "max_hp": 5, "color": Color(0.3, 0.3, 0.35)}
 }
 
 
@@ -48,12 +52,15 @@ func register_block(grid_pos: Vector3i, block_type: int = 0) -> void:
 
 	var max_hp = BLOCK_STATS[block_type]["max_hp"]
 	block_health[grid_pos] = max_hp
+	block_types[grid_pos] = block_type
 
 
 ## Unregister a block (for player-destroyed blocks that bypass HP system)
 func unregister_block(grid_pos: Vector3i) -> void:
 	if block_health.has(grid_pos):
 		block_health.erase(grid_pos)
+	if block_types.has(grid_pos):
+		block_types.erase(grid_pos)
 
 
 ## Damage a block at grid position
@@ -146,3 +153,36 @@ func get_block_max_hp(block_type: int) -> int:
 ## Check if a block exists at position
 func has_block(grid_pos: Vector3i) -> bool:
 	return block_health.has(grid_pos)
+
+
+## Get the type of block at position (returns -1 if no block)
+func get_block_type(grid_pos: Vector3i) -> int:
+	return block_types.get(grid_pos, -1)
+
+
+## Upgrade a block to a new type (resets HP to max for new type)
+## Returns true if upgrade was successful
+func upgrade_block(grid_pos: Vector3i, new_type: int) -> bool:
+	if not has_block(grid_pos):
+		push_warning("BlockHealthManager: Cannot upgrade - no block at position")
+		return false
+
+	if not BLOCK_STATS.has(new_type):
+		push_warning("BlockHealthManager: Unknown block type %d" % new_type)
+		return false
+
+	# Update type and reset HP to max for new type
+	block_types[grid_pos] = new_type
+	var max_hp = BLOCK_STATS[new_type]["max_hp"]
+	block_health[grid_pos] = max_hp
+
+	return true
+
+
+## Check if a block can be upgraded (stone is max tier)
+func can_upgrade_block(grid_pos: Vector3i) -> bool:
+	var current_type = get_block_type(grid_pos)
+	if current_type == -1:
+		return false
+	# Stone (type 2) is max tier and cannot be upgraded
+	return current_type < 2
