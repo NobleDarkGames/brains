@@ -314,9 +314,10 @@ func _on_peer_disconnected(peer_id: int):
 func _on_connected_to_server():
 	client_connected.emit()
 
-	# Spawn player for ourselves
-	var my_peer_id = multiplayer.get_unique_id()
-	spawn_player(my_peer_id)
+	# NOTE: Do NOT spawn player here!
+	# The server will spawn our player via _on_peer_connected() when it detects our connection.
+	# Spawning here would create duplicate players (one from server, one from client).
+	print("[GameManager] Client connected to server. Waiting for server to spawn our player...")
 
 
 ## Called when client fails to connect
