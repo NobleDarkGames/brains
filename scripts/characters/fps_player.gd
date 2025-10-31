@@ -186,6 +186,9 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_debug_mode"):
 		DebugModeManager.toggle_debug_mode()
 
+	# Camera shake (update even when paused so danger time effects are visible)
+	_update_camera_shake(delta)
+
 	# Block all gameplay input when pause menu is open
 	if pause_menu and pause_menu.visible:
 		return
@@ -254,9 +257,6 @@ func _physics_process(delta: float) -> void:
 
 	# Weapon bobbing
 	_update_weapon_bob(delta)
-
-	# Camera shake
-	_update_camera_shake(delta)
 
 	# Update shot cooldown
 	if shot_cooldown > 0:

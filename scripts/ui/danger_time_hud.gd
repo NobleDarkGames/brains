@@ -11,6 +11,7 @@ var is_flashing := false
 var pulse_time := 0.0
 
 # Screen overlay elements
+var overlay_layer: CanvasLayer = null
 var vignette_overlay: ColorRect
 var border_top: ColorRect
 var border_bottom: ColorRect
@@ -126,7 +127,7 @@ func _on_danger_time_warning():
 func _create_screen_overlays() -> void:
 	# Create a dedicated CanvasLayer for Danger Time overlays
 	# This sits above the HUD layer to ensure visibility
-	var overlay_layer := CanvasLayer.new()
+	overlay_layer = CanvasLayer.new()
 	overlay_layer.name = "DangerTimeOverlayLayer"
 	overlay_layer.layer = 100  # High layer number to render on top of everything
 
@@ -240,3 +241,9 @@ func _flash_borders_warning() -> void:
 		border_bottom.color = UITheme.DANGER
 		border_left.color = UITheme.DANGER
 		border_right.color = UITheme.DANGER
+
+
+## Clean up overlay layer when HUD is removed
+func _exit_tree() -> void:
+	if overlay_layer and is_instance_valid(overlay_layer):
+		overlay_layer.queue_free()

@@ -1,9 +1,10 @@
-[gd_scene load_steps=37 format=3 uid="uid://bpx8r4j6nan2q"]
+[gd_scene load_steps=38 format=3 uid="uid://bpx8r4j6nan2q"]
 
 [ext_resource type="Script" uid="uid://cwfs03m3ccppb" path="res://scripts/characters/fps_player.gd" id="1_player_script"]
 [ext_resource type="Script" uid="uid://bba3vcy5ew6k2" path="res://scripts/building/block_placer.gd" id="2_blockplacer"]
 [ext_resource type="Script" uid="uid://c0eritbt3mboy" path="res://scripts/ui/danger_time_hud.gd" id="3_danger_hud"]
 [ext_resource type="Script" path="res://scripts/ui/debug_mode_hud.gd" id="3_debug_hud"]
+[ext_resource type="Script" uid="uid://5231bd8410194" path="res://scripts/ui/session_timer_hud.gd" id="3_session_timer"]
 [ext_resource type="Script" uid="uid://ddipckwkesshy" path="res://scripts/weapons/weapon_manager.gd" id="4_weapon_manager"]
 [ext_resource type="Script" uid="uid://bdocbekp4weab" path="res://scripts/weapons/rifle_weapon.gd" id="5_rifle_weapon"]
 [ext_resource type="Resource" path="res://resources/weapons/rifle.tres" id="6_rifle_resource"]
@@ -541,6 +542,28 @@ theme_override_colors/font_color = Color(1, 0.2, 0.1, 1)
 theme_override_font_sizes/font_size = 32
 text = "DANGER TIME!"
 horizontal_alignment = 1
+
+[node name="SessionTimer" type="Label" parent="HUD"]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -80.0
+offset_right = 150.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 36
+text = "Time: 45:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_session_timer")
 
 [node name="DebugModeHUD" type="Control" parent="HUD"]
 layout_mode = 3

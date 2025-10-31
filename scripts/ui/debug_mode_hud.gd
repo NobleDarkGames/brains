@@ -3,6 +3,7 @@ extends Control
 ## Shows yellow screen border when debug mode is active
 
 # Screen overlay elements
+var overlay_layer: CanvasLayer = null
 var border_top: ColorRect
 var border_bottom: ColorRect
 var border_left: ColorRect
@@ -29,7 +30,7 @@ func _ready() -> void:
 func _create_screen_borders() -> void:
 	# Create a dedicated CanvasLayer for Debug Mode overlays
 	# This sits above the HUD layer to ensure visibility
-	var overlay_layer := CanvasLayer.new()
+	overlay_layer = CanvasLayer.new()
 	overlay_layer.name = "DebugModeOverlayLayer"
 	overlay_layer.layer = 101  # Higher than DangerTime (100) to be on top
 
@@ -111,3 +112,9 @@ func _hide_borders() -> void:
 	tween.tween_property(border_bottom, "modulate:a", 0.0, 0.3)
 	tween.tween_property(border_left, "modulate:a", 0.0, 0.3)
 	tween.tween_property(border_right, "modulate:a", 0.0, 0.3)
+
+
+## Clean up overlay layer when HUD is removed
+func _exit_tree() -> void:
+	if overlay_layer and is_instance_valid(overlay_layer):
+		overlay_layer.queue_free()
