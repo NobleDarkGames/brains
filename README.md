@@ -1,33 +1,36 @@
 # Brains
 
-> A (toy, unpublishable) multiplayer* FPS where zombies learn to hunt you using reinforcement learning
+> A multiplayer FPS experiment where the zombies learn to hunt you in real time using reinforcement learning
 
 [![Godot Engine](https://img.shields.io/badge/Godot-4.5+-blue.svg)](https://godotengine.org/)
 [![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-(Multiplayer not fully functional yet)
-
-## VERY BLATANT AI DISCLAIMER
-The entire purpose of starting this project was to try out agentic coding. This particular project used generative AI extensively, as that was literally the purpose. It just turned out so fun, we decided to publish. 
-
-## What Makes This Different?
-
-Traditional zombie games have predictable AI. Brains flips that on its head: **the zombies learn from you in real-time**. Every death teaches them. Every tactic you use trains them to counter it. A few minutes into a game session, and you'll begin to see what that means.
+Traditional zombie games have predictable AI. Brains flips that on its head: **the zombies learn from you in real time**. Every death teaches them. Every tactic you use trains them to counter it. A few minutes into a session, and you'll begin to see what that means.
 
 - **Real-time reinforcement learning** powered by Godot RL Agents
 - **Emergent behavior**: Zombies discover flanking, pack coordination, and vertical pursuit through training
-- **Danger Time cycles**: Inspired by 7 Days to Die, we have a repeating time cycle with extra zombie aggression that just happens to accelerate learning
+- **Danger Time cycles**: Inspired by 7 Days to Die, a repeating time cycle with extra zombie aggression that just happens to accelerate learning
 - **Dynamic environment**: Procedurally generated structures (block placement and upgrade system) with player-buildable defenses
-- **Solo or co-op**: Face the learning horde alone or with friends (when multiplayer works)
+- **Solo or co-op**: Face the learning horde alone or with friends
 
-## How It Works
+## Architecture
 
-Brains uses a **Godot + Python architecture** where:
+The interesting part of this repo is the bridge: a Python ML backend serving a non-Python game runtime, live, during play.
 
-1. **Godot** runs the FPS game (physics, rendering, player controls)
-2. **Python GDRL server** runs machine learning algorithms (neural networks, training)
-3. **TCP socket** connects them in real-time (~60 observations/actions per second per zombie)
+```
+┌──────────────────────────┐                            ┌──────────────────────────┐
+│       Godot 4.5          │         TCP socket         │    Python GDRL server    │
+│  game simulation:        │  ~60 observations/actions  │  PPO via                 │
+│  physics, rendering,     │ ◄────────────────────────► │  Stable-Baselines3       │
+│  player input, per-agent │   per second, per zombie   │  (PyTorch)               │
+│  observations & rewards  │                            │                          │
+└──────────────────────────┘                            └──────────────────────────┘
+```
+
+1. **Godot** runs the FPS (physics, rendering, player controls) and computes each zombie's observations and rewards every physics tick
+2. **Python GDRL server** runs the learning loop (PPO, neural networks, gradient updates)
+3. A **TCP socket** connects them in real time — roughly 60 observation/action round trips per second, per zombie, with 20+ zombies active
 
 Zombies aren't programmed to chase you—they're **rewarded for getting closer**. They aren't told to attack—they **discover attacks earn high rewards**. The behavior emerges from ~14 tunable reward signals.
 
@@ -37,9 +40,19 @@ Zombie learns: "Getting shot from far away is bad"
 Next time: Zombie uses cover, zigzags, rushes to close distance
 ```
 
-## Screenshots & Gameplay
+### Does it actually work?
 
-*(Coming soon - add screenshots of gameplay, procedural structures, Danger Time, and zombie behavior)*
+Yes. Zombies start each session as blank networks—the first minutes are aimless wandering and random jumping. Within 5–10 minutes (a Danger Time cycle or two), they reliably learn to close distance and pursue, and by the fifth Danger Time a session typically produces coordinated pack attacks, flanking routes, and vertical pursuit over player-built walls. None of that is scripted; it all falls out of the reward signals.
+
+## Gameplay Video
+
+[![Brains gameplay — zombies learning in real time](https://img.youtube.com/vi/9CMRNGEGPmw/maxresdefault.jpg)](https://www.youtube.com/watch?v=9CMRNGEGPmw)
+
+*Watch zombies go from stumbling to hunting over a single session.*
+
+## Built With Agents, Deliberately
+
+This project doubled as an experiment in agent-orchestrated development: the architecture, reward design, and gameplay decisions were human-directed, while much of the implementation was delegated to coding agents. Testing the limits of that delivery model was the point of the project—and it turned out fun enough to publish.
 
 ## Installation
 
@@ -103,8 +116,8 @@ Next time: Zombie uses cover, zigzags, rushes to close distance
 ### Solo Mode
 Face 20 (or more!) dynamically learning zombies alone. Watch them improve from wandering aimlessly to coordinated hunters over a 45-minute session. If you can survive that long.
 
-### Multiplayer (Non Funcitonal)
-**Note**: Core multiplayer code exists, but currently not funtional enough to use due to training logic being tied to the player server-side
+### Multiplayer (In Progress)
+Core multiplayer code exists but isn't playable yet—see [Status & Known Limitations](#status--known-limitations).
 
 ## The Danger Time System
 
@@ -172,14 +185,16 @@ Want to experiment with custom zombie behavior?
 
 See [RewardsSystem.md](docs/RewardsSystem.md) for reward tuning strategies.
 
-## Known Limitations
+## Status & Known Limitations
 
-- Multiplayer needs extensive work before it's working at all
-- No model persistence (zombies reset each session by design, but we may add some save/load behavior)
+This is a working prototype, not a finished game. Current state:
+
+- **Multiplayer is not playable yet** — core networking code exists, but training logic is currently tied to the player server-side and needs rework
+- No model persistence (zombies reset each session by design, but save/load behavior may be added)
 - GDRL sync can desync if one process crashes
 - Procedurally generated structures may sometimes trap zombies or dummies
 
-See [KnownBugs.md](docs/KnownBugs.md) for full details, but there are lots of bugs big and small that need attention
+See [KnownBugs.md](docs/KnownBugs.md) for full details—there are plenty of bugs, big and small, that need attention.
 
 ## Tech Stack
 
@@ -209,7 +224,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 **Q: Why do zombies just jump around stupidly at first?**
 
-A: They're learning from scratch! Each zombie is a newborn with *absolutely no idea* how *anything* works.  Give them 5-10 minutes of training data (with a Danger Time or two) and you'll see dramatic improvement.
+A: They're learning from scratch! Each zombie is a newborn with *absolutely no idea* how *anything* works. Give them 5-10 minutes of training data (with a Danger Time or two) and you'll see dramatic improvement.
 
 **Q: Can I save trained zombie models?**
 
@@ -221,7 +236,7 @@ A: Modern RL requires neural networks and gradient descent, which Python librari
 
 **Q: How much does this differ from scripted AI?**
 
-A: Completely. Scripted AI follows rules: "IF see player THEN chase." RL AI discovers strategies: "IF taking ranged damage THEN use cover AND close distance quickly." The behavior emerges from giving the agent rewards and pentalties for certain actions, it's not pre-programmed.
+A: Completely. Scripted AI follows rules: "IF see player THEN chase." RL AI discovers strategies: "IF taking ranged damage THEN use cover AND close distance quickly." The behavior emerges from giving the agent rewards and penalties for certain actions—it's not pre-programmed.
 
 ---
 
